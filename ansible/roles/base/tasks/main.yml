@@ -1,0 +1,47 @@
+- name: Install base packages
+  ansible.builtin.apt:
+    name: [git, curl, unzip, htop, openjdk-21-jdk-headless, maven, python3-docker]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Read current kernel limits
+  ansible.builtin.command: sysctl -n {{ item }}
+  loop: [vm.max_map_count, fs.file-max]
+  register: kernel_now
+  changed_when: false
+  check_mode: false   # always read the real value, even in --check
+
+- name: Raise kernel limits for SonarQube (only raise, never lower - other workloads may need more)
+  ansible.posix.sysctl:
+    name: "{{ item.item }}"
+    value: "{{ want[item.item] }}"
+    sysctl_file: /etc/sysctl.d/90-devops-platform.conf
+    reload: true
+  loop: "{{ kernel_now.results }}"
+  loop_control: { label: "{{ item.item }}" }
+  when: item.stdout | int < want[item.item] | int
+  vars:
+    want: { vm.max_map_count: "524288", fs.file-max: "131072" }
+
+- name: Swap file (skip if one exists)
+  ansible.builtin.shell: |
+    fallocate -l 4G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+    grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+  args: { creates: /swapfile }
+
+- name: Capped systemd slice for every project container
+  ansible.builtin.template:
+    src: platform.slice.j2
+    dest: "/etc/systemd/system/{{ platform_slice }}"
+    mode: "0644"
+  notify: reload systemd
+
+- name: Project folders
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: ubuntu
+    group: ubuntu
+    mode: "0750"
+  loop: ["{{ platform_root }}", "{{ platform_root }}/data"]

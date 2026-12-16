@@ -1,0 +1,9 @@
+# Managed by Ansible (devops-onboarding-platform). Do not edit by hand.
+[Unit]
+Description=DevOps practice project - capped so other workloads keep their resources
+
+[Slice]
+MemoryHigh={{ platform_mem_high }}
+MemoryMax={{ platform_mem_max }}
+CPUQuota={{ platform_cpu_quota }}
+TasksMax=4096

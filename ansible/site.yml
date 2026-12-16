@@ -1,0 +1,6 @@
+- name: DevOps onboarding platform
+  hosts: platform
+  become: true
+  roles:
+    - base
+    - docker

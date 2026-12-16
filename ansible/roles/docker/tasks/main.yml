@@ -1,0 +1,28 @@
+# No daemon.json change and no restart: other containers run on this host,
+# and Docker already allows plain-HTTP registries on localhost (Nexus :8082).
+- name: Install Docker and the compose plugin
+  ansible.builtin.apt:
+    name: [docker.io, docker-compose-v2]
+    state: present
+
+- name: Docker running and enabled
+  ansible.builtin.service:
+    name: docker
+    state: started
+    enabled: true
+
+- name: Project network (keeps project containers apart from others)
+  community.docker.docker_network:
+    name: "{{ platform_network }}"
+    driver: bridge
+    labels: { project: devops-onboarding-platform }
+
+- name: Smoke test - a container lands inside the capped slice
+  ansible.builtin.shell: |
+    cid=$(docker run -d --rm --cgroup-parent={{ platform_slice }} --network {{ platform_network }} alpine sleep 20)
+    pid=$(docker inspect -f '{{ "{{" }}.State.Pid{{ "}}" }}' $cid)
+    cat /proc/$pid/cgroup
+    docker stop -t1 $cid >/dev/null
+  register: slice_check
+  changed_when: false
+  failed_when: platform_slice not in slice_check.stdout

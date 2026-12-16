@@ -1,0 +1,7 @@
+# Shared VM: the project lives in its own folder and a capped systemd slice.
+platform_root: /opt/devops-platform
+platform_slice: devops-platform.slice
+platform_mem_high: 6G
+platform_mem_max: 7G
+platform_cpu_quota: 200%
+platform_network: devops-net
