@@ -8,3 +8,8 @@ platform_network: devops-net
 
 # Jenkins (localhost only, open via SSH tunnel)
 jenkins_port: 8080
+
+# SonarQube and Nexus (localhost only)
+sonar_port: 9000
+nexus_port: 8081
+nexus_docker_port: 8082

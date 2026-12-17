@@ -1,0 +1,114 @@
+- name: SonarQube data folders (container user is uid 1000)
+  ansible.builtin.file:
+    path: "{{ platform_root }}/data/sonar/{{ item }}"
+    state: directory
+    owner: "1000"
+    group: "1000"
+    mode: "0750"
+  loop: [data, extensions, logs]
+
+- name: Generate SonarQube secrets once (DB password + admin password; never in git)
+  ansible.builtin.shell: |
+    umask 077
+    d={{ platform_root }}/data/secrets
+    [ -f $d/sonar.env ] || echo "POSTGRES_PASSWORD=$(openssl rand -hex 20)" | sed 'p;s/^POSTGRES_PASSWORD/SONAR_JDBC_PASSWORD/' > $d/sonar.env
+    # SonarQube wants upper, lower, digit and symbol
+    [ -f $d/sonar_admin_password ] || printf '%sAa1!' "$(openssl rand -hex 12)" > $d/sonar_admin_password
+    chown ubuntu:ubuntu $d/sonar.env $d/sonar_admin_password
+  args:
+    creates: "{{ platform_root }}/data/secrets/sonar_admin_password"
+  no_log: true
+
+- name: Start SonarQube and its database
+  community.docker.docker_compose_v2:
+    project_src: "{{ platform_root }}/repo/sonarqube"
+    state: present
+  register: sonar_compose
+  # depends_on makes compose report "Waiting" on every run; only real create/start/recreate counts as a change
+  changed_when: sonar_compose.actions | rejectattr('status', 'in', ['Waiting', 'Healthy', 'Running']) | list | length > 0
+
+- name: Wait until SonarQube is UP (first start takes a few minutes)
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ sonar_port }}/api/system/status"
+    return_content: true
+  register: sonar_status
+  until: sonar_status.json is defined and sonar_status.json.status == 'UP'
+  retries: 60
+  delay: 10
+
+- name: Read the SonarQube admin password
+  ansible.builtin.slurp:
+    src: "{{ platform_root }}/data/secrets/sonar_admin_password"
+  register: sonar_pw_raw
+  no_log: true
+
+- name: Is the default admin/admin password still active?
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ sonar_port }}/api/authentication/validate"
+    user: admin
+    password: admin
+    force_basic_auth: true
+  register: sonar_default
+  no_log: true
+
+- name: Replace the default admin password
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ sonar_port }}/api/users/change_password"
+    method: POST
+    user: admin
+    password: admin
+    force_basic_auth: true
+    body_format: form-urlencoded
+    body:
+      login: admin
+      previousPassword: admin
+      password: "{{ sonar_pw_raw.content | b64decode }}"
+    status_code: 204
+  when: sonar_default.json.valid | bool
+  no_log: true
+
+- name: Does Jenkins already have its SonarQube token?
+  ansible.builtin.stat:
+    path: "{{ platform_root }}/data/secrets/sonar_token"
+  register: sonar_token_file
+
+- name: Remove an old 'jenkins' token (if the file was lost)
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ sonar_port }}/api/user_tokens/revoke"
+    method: POST
+    user: admin
+    password: "{{ sonar_pw_raw.content | b64decode }}"
+    force_basic_auth: true
+    body_format: form-urlencoded
+    body: { name: jenkins }
+    status_code: 204
+  when: not sonar_token_file.stat.exists
+  no_log: true
+
+- name: Create an analysis-only token for Jenkins
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ sonar_port }}/api/user_tokens/generate"
+    method: POST
+    user: admin
+    password: "{{ sonar_pw_raw.content | b64decode }}"
+    force_basic_auth: true
+    body_format: form-urlencoded
+    body: { name: jenkins, type: GLOBAL_ANALYSIS_TOKEN }
+  register: sonar_new_token
+  when: not sonar_token_file.stat.exists
+  no_log: true
+
+- name: Save the token as a Jenkins secret
+  ansible.builtin.copy:
+    content: "{{ sonar_new_token.json.token }}"
+    dest: "{{ platform_root }}/data/secrets/sonar_token"
+    owner: "1000"
+    group: "1000"
+    mode: "0400"
+  when: not sonar_token_file.stat.exists
+  no_log: true
+
+- name: Check - anonymous users cannot browse SonarQube
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ sonar_port }}/api/projects/search"
+    status_code: 401

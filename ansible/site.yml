@@ -4,4 +4,6 @@
   roles:
     - base
     - docker
+    - sonarqube
+    - nexus
     - jenkins

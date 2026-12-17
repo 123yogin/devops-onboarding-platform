@@ -1,0 +1,53 @@
+# SonarQube + its own Postgres. The database sits on a private network; only SonarQube joins devops-net.
+name: devops-platform-sonarqube
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: dp-sonar-db
+    restart: unless-stopped
+    cgroup_parent: devops-platform.slice
+    mem_limit: 384m
+    env_file: ${PLATFORM_ROOT:-/opt/devops-platform}/data/secrets/sonar.env
+    environment:
+      POSTGRES_USER: sonar
+      POSTGRES_DB: sonar
+    volumes:
+      - ${PLATFORM_ROOT:-/opt/devops-platform}/data/sonar_db:/var/lib/postgresql/data
+    networks: [sonar-internal]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sonar -d sonar"]
+      interval: 10s
+      retries: 10
+    labels: { project: devops-onboarding-platform }
+  sonarqube:
+    image: sonarqube:community
+    container_name: dp-sonarqube
+    restart: unless-stopped
+    cgroup_parent: devops-platform.slice
+    mem_limit: 2560m
+    cpus: 1.5
+    depends_on:
+      db: { condition: service_healthy }
+    env_file: ${PLATFORM_ROOT:-/opt/devops-platform}/data/secrets/sonar.env
+    environment:
+      SONAR_JDBC_URL: jdbc:postgresql://db:5432/sonar
+      SONAR_JDBC_USERNAME: sonar
+      # small heaps: this VM is shared
+      SONAR_WEB_JAVAOPTS: "-Xms128m -Xmx512m"
+      SONAR_CE_JAVAOPTS: "-Xms128m -Xmx512m"
+      SONAR_SEARCH_JAVAOPTS: "-Xms512m -Xmx512m"
+      SONAR_TELEMETRY_ENABLE: "false"
+    ulimits:
+      nofile: { soft: 131072, hard: 131072 }
+      nproc: 8192
+    ports:
+      - "127.0.0.1:9000:9000"
+    volumes:
+      - ${PLATFORM_ROOT:-/opt/devops-platform}/data/sonar/data:/opt/sonarqube/data
+      - ${PLATFORM_ROOT:-/opt/devops-platform}/data/sonar/extensions:/opt/sonarqube/extensions
+      - ${PLATFORM_ROOT:-/opt/devops-platform}/data/sonar/logs:/opt/sonarqube/logs
+    networks: [sonar-internal, devops-net]
+    labels: { project: devops-onboarding-platform }
+networks:
+  sonar-internal: {}
+  devops-net: { external: true }

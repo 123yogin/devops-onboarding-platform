@@ -19,12 +19,18 @@ services:
       - ./casc:/casc:ro
     secrets:
       - jenkins_admin_password
+      - sonar_token
+      - nexus_jenkins_password
     networks: [devops-net]
     labels:
       project: devops-onboarding-platform
 secrets:
   jenkins_admin_password:
     file: ${PLATFORM_ROOT:-/opt/devops-platform}/data/secrets/jenkins_admin_password
+  sonar_token:
+    file: ${PLATFORM_ROOT:-/opt/devops-platform}/data/secrets/sonar_token
+  nexus_jenkins_password:
+    file: ${PLATFORM_ROOT:-/opt/devops-platform}/data/secrets/nexus_jenkins_password
 networks:
   devops-net:
     external: true

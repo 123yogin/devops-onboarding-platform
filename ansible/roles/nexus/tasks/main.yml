@@ -1,0 +1,228 @@
+- name: Nexus data folder (container user is uid 200)
+  ansible.builtin.file:
+    path: "{{ platform_root }}/data/nexus"
+    state: directory
+    owner: "200"
+    group: "200"
+    mode: "0750"
+
+- name: Generate Nexus passwords once (admin + jenkins user; never in git)
+  ansible.builtin.shell: |
+    umask 077
+    d={{ platform_root }}/data/secrets
+    [ -f $d/nexus_admin_password ] || openssl rand -hex 16 | tr -d '\n' > $d/nexus_admin_password
+    [ -f $d/nexus_jenkins_password ] || openssl rand -hex 16 | tr -d '\n' > $d/nexus_jenkins_password
+    chown ubuntu:ubuntu $d/nexus_admin_password
+    chown 1000:1000 $d/nexus_jenkins_password && chmod 0400 $d/nexus_jenkins_password
+  args:
+    creates: "{{ platform_root }}/data/secrets/nexus_jenkins_password"
+  no_log: true
+
+- name: Start Nexus
+  community.docker.docker_compose_v2:
+    project_src: "{{ platform_root }}/repo/nexus"
+    state: present
+
+- name: Wait until Nexus is ready (first start takes a few minutes)
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ nexus_port }}/service/rest/v1/status/writable"
+  register: nexus_up
+  until: nexus_up.status == 200
+  retries: 60
+  delay: 10
+
+- name: Read passwords
+  ansible.builtin.slurp:
+    src: "{{ platform_root }}/data/secrets/{{ item }}"
+  loop: [nexus_admin_password, nexus_jenkins_password]
+  register: nexus_pw
+  no_log: true
+
+- name: Password facts
+  ansible.builtin.set_fact:
+    nexus_admin_pw: "{{ (nexus_pw.results[0].content | b64decode).strip() }}"
+    nexus_jenkins_pw: "{{ (nexus_pw.results[1].content | b64decode).strip() }}"
+  no_log: true
+
+- name: Is the first-start admin password file still there?
+  ansible.builtin.stat:
+    path: "{{ platform_root }}/data/nexus/admin.password"
+  register: nexus_first
+
+- name: Read the first-start admin password
+  ansible.builtin.slurp:
+    src: "{{ platform_root }}/data/nexus/admin.password"
+  register: nexus_first_pw
+  when: nexus_first.stat.exists
+  no_log: true
+
+- name: Replace the first-start admin password
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ nexus_port }}/service/rest/v1/security/users/admin/change-password"
+    method: PUT
+    user: admin
+    password: "{{ (nexus_first_pw.content | b64decode).strip() }}"
+    force_basic_auth: true
+    headers: { Content-Type: text/plain }
+    body: "{{ nexus_admin_pw }}"
+    status_code: 204
+  when: nexus_first.stat.exists
+  no_log: true
+
+- name: Remove the first-start password file
+  ansible.builtin.file:
+    path: "{{ platform_root }}/data/nexus/admin.password"
+    state: absent
+
+- name: Licence (EULA) status
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ nexus_port }}/service/rest/v1/system/eula"
+    user: admin
+    password: "{{ nexus_admin_pw }}"
+    force_basic_auth: true
+    status_code: [200, 404]
+  register: nexus_eula
+  no_log: true
+
+- name: Stop if the Nexus licence has not been accepted by the owner
+  ansible.builtin.fail:
+    msg: >-
+      Nexus Community Edition needs its licence (EULA) accepted before use.
+      Read it at http://localhost:8081 and accept it there, or re-run with -e nexus_accept_eula=true.
+  when:
+    - nexus_eula.status == 200
+    - not (nexus_eula.json.accepted | default(false) | bool)
+    - not (nexus_accept_eula | default(false) | bool)
+
+- name: Accept the licence (only when the owner passed nexus_accept_eula=true)
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ nexus_port }}/service/rest/v1/system/eula"
+    method: POST
+    user: admin
+    password: "{{ nexus_admin_pw }}"
+    force_basic_auth: true
+    body_format: json
+    body: "{{ nexus_eula.json | combine({'accepted': true}) }}"
+    status_code: [200, 204]
+  when:
+    - nexus_eula.status == 200
+    - not (nexus_eula.json.accepted | default(false) | bool)
+    - nexus_accept_eula | default(false) | bool
+  no_log: true
+
+- name: Turn off anonymous access
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ nexus_port }}/service/rest/v1/security/anonymous"
+    method: PUT
+    user: admin
+    password: "{{ nexus_admin_pw }}"
+    force_basic_auth: true
+    body_format: json
+    body: { enabled: false, userId: anonymous, realmName: NexusAuthorizingRealm }
+  changed_when: false
+  no_log: true
+
+- name: Enable Docker login (Docker bearer token realm)
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ nexus_port }}/service/rest/v1/security/realms/active"
+    method: PUT
+    user: admin
+    password: "{{ nexus_admin_pw }}"
+    force_basic_auth: true
+    body_format: json
+    body: [NexusAuthenticatingRealm, DockerToken]
+    status_code: 204
+  changed_when: false
+  no_log: true
+
+- name: Does the private Docker registry exist?
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ nexus_port }}/service/rest/v1/repositories/docker/hosted/docker-hosted"
+    user: admin
+    password: "{{ nexus_admin_pw }}"
+    force_basic_auth: true
+    status_code: [200, 404]
+  register: nexus_docker_repo
+  no_log: true
+
+- name: Create the private Docker registry on port 8082
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ nexus_port }}/service/rest/v1/repositories/docker/hosted"
+    method: POST
+    user: admin
+    password: "{{ nexus_admin_pw }}"
+    force_basic_auth: true
+    body_format: json
+    body:
+      name: docker-hosted
+      online: true
+      storage: { blobStoreName: default, strictContentTypeValidation: true, writePolicy: allow }
+      docker: { v1Enabled: false, forceBasicAuth: true, httpPort: 8082 }
+    status_code: 201
+  when: nexus_docker_repo.status == 404
+  changed_when: true
+  no_log: true
+
+- name: Does the CI role exist?
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ nexus_port }}/service/rest/v1/security/roles/ci-deployer"
+    user: admin
+    password: "{{ nexus_admin_pw }}"
+    force_basic_auth: true
+    status_code: [200, 404]
+  register: nexus_role
+  no_log: true
+
+- name: CI role - read and publish to repositories only (no admin rights)
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ nexus_port }}/service/rest/v1/security/roles"
+    method: POST
+    user: admin
+    password: "{{ nexus_admin_pw }}"
+    force_basic_auth: true
+    body_format: json
+    body:
+      id: ci-deployer
+      name: ci-deployer
+      description: Jenkins - read and publish artifacts and images
+      privileges: [nx-repository-view-*-*-*]
+      roles: []
+    status_code: 200
+  when: nexus_role.status == 404
+  changed_when: true
+  no_log: true
+
+- name: Does the jenkins user exist?
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ nexus_port }}/service/rest/v1/security/users?userId=jenkins"
+    user: admin
+    password: "{{ nexus_admin_pw }}"
+    force_basic_auth: true
+  register: nexus_user
+  no_log: true
+
+- name: Create the jenkins user
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ nexus_port }}/service/rest/v1/security/users"
+    method: POST
+    user: admin
+    password: "{{ nexus_admin_pw }}"
+    force_basic_auth: true
+    body_format: json
+    body:
+      userId: jenkins
+      firstName: Jenkins
+      lastName: CI
+      emailAddress: jenkins@localhost.local
+      password: "{{ nexus_jenkins_pw }}"
+      status: active
+      roles: [ci-deployer]
+    status_code: 200
+  when: nexus_user.json | selectattr('userId', 'equalto', 'jenkins') | list | length == 0
+  changed_when: true
+  no_log: true
+
+- name: Check - anonymous users are refused
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ nexus_port }}/service/rest/v1/repositories"
+    status_code: [401, 403]
