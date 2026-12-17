@@ -1,0 +1,30 @@
+# Runs inside the capped slice, on the project network, reachable only from the VM itself.
+name: devops-platform-jenkins
+services:
+  jenkins:
+    build: .
+    image: devops-platform/jenkins:local
+    container_name: dp-jenkins
+    restart: unless-stopped
+    cgroup_parent: devops-platform.slice
+    mem_limit: 2g
+    cpus: 1.5
+    environment:
+      JAVA_OPTS: "-Xms512m -Xmx1g -Djenkins.install.runSetupWizard=false"
+      CASC_JENKINS_CONFIG: /casc
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ${PLATFORM_ROOT:-/opt/devops-platform}/data/jenkins_home:/var/jenkins_home
+      - ./casc:/casc:ro
+    secrets:
+      - jenkins_admin_password
+    networks: [devops-net]
+    labels:
+      project: devops-onboarding-platform
+secrets:
+  jenkins_admin_password:
+    file: ${PLATFORM_ROOT:-/opt/devops-platform}/data/secrets/jenkins_admin_password
+networks:
+  devops-net:
+    external: true

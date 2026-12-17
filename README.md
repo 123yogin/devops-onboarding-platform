@@ -17,4 +17,11 @@ Work in progress (week 1).
   - docker: Docker + compose plugin, project network devops-net, smoke test that containers land in the capped slice
   - no Docker restart / daemon.json change, so other containers on the host are untouched
 
+- Day 3: Jenkins (role jenkins). Second run shows changed=0.
+  - custom image: Jenkins LTS (JDK 21) with plugins baked in (jenkins/plugins.txt)
+  - all settings as code (JCasC, jenkins/casc): admin user, no signup, no anonymous access, smoke pipeline platform-smoke
+  - admin password generated once into data/secrets (Docker secret, never in git)
+  - capped: 2 GB memory, 1.5 CPU, inside devops-platform.slice; listens on 127.0.0.1:8080 only
+  - open the UI: ssh -N -L 8080:127.0.0.1:8080 craft-test, then http://localhost:8080
+
 Run: cd ansible && ansible-playbook site.yml

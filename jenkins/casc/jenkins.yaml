@@ -1,0 +1,37 @@
+# Jenkins Configuration as Code: all settings live here, nothing is clicked in the UI.
+jenkins:
+  systemMessage: "DevOps onboarding platform. Config is managed in git (jenkins/casc); UI changes are overwritten."
+  numExecutors: 2
+  mode: NORMAL
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: admin
+          # read from the Docker secret /run/secrets/jenkins_admin_password
+          password: ${jenkins_admin_password}
+  authorizationStrategy:
+    loggedInUsersCanDoAnything:
+      allowAnonymousRead: false
+unclassified:
+  location:
+    url: http://localhost:8080/
+jobs:
+  - script: |
+      pipelineJob('platform-smoke') {
+        description('Smoke test: proves Jenkins can run a pipeline. Created by JCasC.')
+        definition {
+          cps {
+            sandbox(true)
+            script("""
+              pipeline {
+                agent any
+                options { timestamps() }
+                stages {
+                  stage('hello') { steps { echo 'Jenkins is up'; sh 'java -version' } }
+                }
+              }
+            """.stripIndent())
+          }
+        }
+      }

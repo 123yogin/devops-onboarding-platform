@@ -1,3 +1,7 @@
 *.retry
 .env
 *.vault-pass
+
+# macOS copy junk
+._*
+.DS_Store

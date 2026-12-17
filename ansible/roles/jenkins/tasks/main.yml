@@ -1,0 +1,65 @@
+- name: Jenkins home (container user is uid 1000)
+  ansible.builtin.file:
+    path: "{{ platform_root }}/data/jenkins_home"
+    state: directory
+    owner: "1000"
+    group: "1000"
+    mode: "0750"
+
+- name: Secrets folder
+  ansible.builtin.file:
+    path: "{{ platform_root }}/data/secrets"
+    state: directory
+    owner: ubuntu
+    group: ubuntu
+    mode: "0700"
+
+- name: Generate the Jenkins admin password once (never printed, never in git)
+  ansible.builtin.shell: |
+    umask 077
+    openssl rand -base64 24 | tr -d '\n' > {{ platform_root }}/data/secrets/jenkins_admin_password
+  args:
+    creates: "{{ platform_root }}/data/secrets/jenkins_admin_password"
+  no_log: true
+
+- name: Password file readable only by the Jenkins container user
+  ansible.builtin.file:
+    path: "{{ platform_root }}/data/secrets/jenkins_admin_password"
+    owner: "1000"
+    group: "1000"
+    mode: "0400"
+
+- name: Build (only if missing) and start Jenkins
+  community.docker.docker_compose_v2:
+    project_src: "{{ platform_root }}/repo/jenkins"
+    build: policy
+    state: present
+
+- name: Wait until Jenkins answers
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ jenkins_port }}/login"
+    status_code: 200
+  register: jenkins_up
+  until: jenkins_up.status == 200
+  retries: 30
+  delay: 10
+
+- name: Read admin password for the checks below
+  ansible.builtin.slurp:
+    src: "{{ platform_root }}/data/secrets/jenkins_admin_password"
+  register: jenkins_pw
+  no_log: true
+
+- name: Check - admin can log in and the JCasC smoke job exists
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ jenkins_port }}/job/platform-smoke/api/json"
+    user: admin
+    password: "{{ jenkins_pw.content | b64decode }}"
+    force_basic_auth: true
+    status_code: 200
+  no_log: true
+
+- name: Check - anonymous users are refused
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ jenkins_port }}/api/json"
+    status_code: 403
