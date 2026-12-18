@@ -75,4 +75,12 @@ Work in progress (week 1).
   - each has impact, detection, timeline, 5 whys, fix (with commit) and prevention items (done / open)
   - rca/TEMPLATE.md for new incidents
 
+- Day 10: failure paths tested with real broken commits, plus offboarding.
+  - fixed first (RCA-006): rollback now runs only if this build started a deploy, so failed tests never touch the live app
+  - failing unit test (build #4): image build stops, nothing deployed, live version unchanged
+  - unhealthy release (build #6, wrong health path): rollout times out, automatic rollback, the old pod served the whole time
+  - offboarding: when apps/<name>/ is removed, onboard-seed deletes the job and the app's Deployment, Service and
+    ServiceMonitor (only objects labelled managed-by=devops-platform); checked with a dummy orphan app
+  - images in Nexus and the SonarQube project are kept on offboarding (history/audit)
+
 Run: cd ansible && ansible-playbook site.yml
