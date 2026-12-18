@@ -1,8 +1,8 @@
-# PR check for access changes: validates access/users.yaml and prints who gets added/removed.
+# PR check: validates access/users.yaml and prints who gets added/removed.
+# Runs on every PR (it is a required check on main); it only validates when access/ changed.
 name: access-check
 on:
   pull_request:
-    paths: ["access/**"]
 permissions:
   contents: read
 jobs:
@@ -12,9 +12,17 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: { fetch-depth: 0 }
+      - name: Did access/ change?
+        id: diff
+        env: { BASE_REF: "${{ github.base_ref }}" }
+        run: |
+          if git diff --name-only "origin/${BASE_REF}...HEAD" | grep -q '^access/'; then echo "changed=true" >> "$GITHUB_OUTPUT"
+          else echo "No access changes in this PR." | tee -a "$GITHUB_STEP_SUMMARY"; fi
       - name: Install PyYAML
+        if: steps.diff.outputs.changed == 'true'
         run: python3 -m pip install --quiet pyyaml
       - name: Validate and show the plan
+        if: steps.diff.outputs.changed == 'true'
         env: { BASE_REF: "${{ github.base_ref }}" }
         run: |
           git show "origin/${BASE_REF}:access/users.yaml" > /tmp/base-users.yaml 2>/dev/null || echo "users: []" > /tmp/base-users.yaml
