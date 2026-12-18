@@ -1,8 +1,101 @@
 # devops-onboarding-platform
 
-Self-service app onboarding platform: Ansible, Jenkins, SonarQube, Nexus, Docker, Kubernetes, Prometheus/Grafana.
+A self-service platform where a team onboards an app **by pull request only**. Access to the tools is
+managed the same way. Built with Ansible, Jenkins, SonarQube, Nexus, Docker, Kubernetes (k3s),
+Prometheus and Grafana.
 
-Work in progress (week 1).
+- **Access:** add yourself to `access/users.yaml` in a PR. The PR check validates it, and after the merge
+  you get an account in Jenkins, SonarQube and Nexus.
+- **Onboarding:** add `apps/<name>/` (code, Dockerfile, `app.yaml`) in a PR. After the merge you get a
+  pipeline that scans, tests, builds, pushes, deploys, smoke-tests, monitors and rolls back if needed.
+- **Everything is code:** one `ansible-playbook site.yml` builds the whole platform; a second run
+  reports `changed=0`.
+
+Interview walkthrough: [docs/DEMO.md](docs/DEMO.md). Incidents and fixes: [rca/](rca/README.md).
+
+## Architecture
+
+```mermaid
+flowchart LR
+  dev([Team / developer]) -- pull request --> gh[GitHub repo<br/>branch protection<br/>check: validate]
+  gh -- "PR check (Actions)" --> val[validate.py<br/>validate_app.py]
+  subgraph vm[VM: Ansible-managed, capped slice 7 GB / 2 CPU]
+    timer[sync timer<br/>every 5 min] -- access/ changed --> acc[access/apply.py]
+    subgraph docker[Docker network devops-net]
+      jenkins[Jenkins<br/>JCasC, matrix auth]
+      sonar[SonarQube<br/>+ Postgres]
+      nexus[Nexus<br/>Docker registry]
+    end
+    acc --> jenkins & sonar & nexus
+    subgraph k3s[k3s cluster - shared]
+      subgraph dpapps[namespace dp-apps<br/>quota, limits, deny-by-default]
+        agent[build pod<br/>py / kaniko / kubectl]
+        app[app Deployment<br/>+ Service]
+      end
+      prom[Prometheus + Grafana<br/>namespace monitoring]
+    end
+  end
+  gh -- poll main --> timer
+  gh -- "poll apps/, onboard/" --> jenkins
+  jenkins -- "seed job: app-&lt;name&gt; jobs" --> agent
+  agent -- scan + quality gate --> sonar
+  agent -- "kaniko build (tests inside) + push" --> nexus
+  agent -- "deploy, smoke test, rollback" --> app
+  nexus -- image pull --> app
+  prom -- scrape --> jenkins & sonar & nexus & app
+```
+
+## App pipeline (`onboard/app.Jenkinsfile`)
+
+| Stage | What happens | Stops the deploy when |
+|---|---|---|
+| Validate | `app.yaml` schema, owner exists, no secret-looking env vars | file invalid |
+| Code quality | SonarQube scan, waits for the quality gate | gate failed |
+| Build + push | Kaniko builds the Dockerfile (unit tests run inside), pushes `<commit>-<build>` to Nexus | a test fails |
+| Deploy | renders hardened Deployment/Service/ServiceMonitor, `kubectl apply`, waits for rollout | pods not ready in 180 s |
+| Smoke test | calls the app's health path through its Service | no 200 |
+| On failure | rollback to the previous revision, only if this build started a deploy | - |
+
+Apps always run with: numeric non-root user, read-only root filesystem, all capabilities dropped,
+seccomp, no service-account token, readiness and liveness probes, CPU and memory limits.
+
+## Security choices
+
+| Area | Choice |
+|---|---|
+| Secrets | generated on the VM into `data/secrets/` (never in git), passed as Docker / Kubernetes secrets |
+| Exposure | every UI on 127.0.0.1 (plus the VM-local Docker gateway for pods); opened through an SSH tunnel |
+| Least privilege | Jenkins deploys with a ServiceAccount limited to `dp-apps`; Nexus users per purpose (push, metrics) |
+| People | roles viewer / developer / admin from `users.yaml`, at most 3 admins, removal disables everywhere |
+| Repo | `main` protected: required check `validate`, no force push, no delete; Actions pinned by SHA |
+| Firewall | one rule only: Docker network to the Kubernetes API on 6443 |
+
+## Repository layout
+
+| Path | Purpose |
+|---|---|
+| `ansible/` | `site.yml` + roles: base, docker, sonarqube, nexus, k8s, access, jenkins, monitoring |
+| `jenkins/` | image with baked plugins, JCasC config, compose file |
+| `sonarqube/`, `nexus/` | compose files |
+| `k8s/base/` | `dp-apps` namespace, quota, limit range, network policy, RBAC |
+| `access/` | `users.yaml` (source of truth), `validate.py`, `apply.py` |
+| `onboard/` | app validation, Job DSL seed, app pipeline, manifest renderer |
+| `apps/` | onboarded apps (`hello-api` is the sample) |
+| `monitoring/` | alert rules, Grafana dashboard (generated) |
+| `ops/` | `sync-main.sh` for the GitOps timer |
+| `rca/` | root-cause analyses |
+
+## Quick start
+Needs: Ubuntu 24.04 VM (arm64 or amd64, about 8 GB free), a k3s cluster with kube-prometheus-stack
+(release `kps`), sudo.
+
+```bash
+git clone https://github.com/123yogin/devops-onboarding-platform.git /opt/devops-platform/repo
+cd /opt/devops-platform/repo/ansible
+ansible-playbook site.yml -e nexus_accept_eula=true   # first run ~15 min; run again: changed=0
+ssh -N -L 8080:127.0.0.1:8080 -L 9000:127.0.0.1:9000 -L 8081:127.0.0.1:8081 <vm>   # UIs on localhost
+```
+Admin passwords are in `/opt/devops-platform/data/secrets/` on the VM.
 
 ## Where it runs
 - Shares one VM with other workloads, so it lives in its own space:
@@ -10,7 +103,7 @@ Work in progress (week 1).
   - every container runs in the systemd slice devops-platform.slice (MemoryMax 7G, 2 CPUs), set with cgroup_parent in compose
   - ports bind to 127.0.0.1 only; UIs are opened through an SSH tunnel
 
-## Progress
+## Build log (day by day)
 - Day 1: Ansible inventory (local), ping OK.
 - Day 2: roles base + docker. Second run shows changed=0 (idempotent).
   - base: JDK 21, Maven, kernel limits for SonarQube (only raised, never lowered), swap, capped slice, project folders
@@ -83,4 +176,3 @@ Work in progress (week 1).
     ServiceMonitor (only objects labelled managed-by=devops-platform); checked with a dummy orphan app
   - images in Nexus and the SonarQube project are kept on offboarding (history/audit)
 
-Run: cd ansible && ansible-playbook site.yml
