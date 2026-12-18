@@ -1,5 +1,5 @@
 # Tests run inside the build: a failing test means no image.
-FROM golang:1.25-alpine AS build
+FROM golang:1.27.5-alpine AS build
 WORKDIR /src
 COPY go.mod ./
 COPY *.go ./

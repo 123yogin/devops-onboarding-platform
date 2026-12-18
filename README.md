@@ -16,7 +16,7 @@ Interview walkthrough: [docs/DEMO.md](docs/DEMO.md). Incidents and fixes: [rca/]
 ## Architecture
 
 ```mermaid
-flowchart LR
+flowchart TB
   dev([Team / developer]) -- pull request --> gh[GitHub repo<br/>branch protection<br/>check: validate]
   gh -- "PR check (Actions)" --> val[validate.py<br/>validate_app.py]
   subgraph vm[VM: Ansible-managed, capped slice 7 GB / 2 CPU]
@@ -52,6 +52,7 @@ flowchart LR
 | Validate | `app.yaml` schema, owner exists, no secret-looking env vars | file invalid |
 | Code quality | SonarQube scan, waits for the quality gate | gate failed |
 | Build + push | Kaniko builds the Dockerfile (unit tests run inside), pushes `<commit>-<build>` to Nexus | a test fails |
+| Image scan | Trivy scans the pushed image | a CRITICAL vulnerability with a fix exists |
 | Deploy | renders hardened Deployment/Service/ServiceMonitor, `kubectl apply`, waits for rollout | pods not ready in 180 s |
 | Smoke test | calls the app's health path through its Service | no 200 |
 | On failure | rollback to the previous revision, only if this build started a deploy | - |

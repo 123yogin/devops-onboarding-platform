@@ -23,6 +23,7 @@ log in to each UI, open the GitHub repo. Have one terminal on the VM.
 - Open `apps/hello-api/app.yaml`: about 10 lines is all a team writes.
 - Jenkins: `onboard-seed` created `app-hello-api`. Open a green build, walk the stages.
 - SonarQube: project `app-hello-api`, quality gate passed.
+- Trivy stage: image scanned before deploy; critical fixable CVEs stop it.
 - Nexus: `apps/hello-api` tags `<commit>-<build>`.
 - Terminal:
   ```bash
@@ -43,8 +44,8 @@ log in to each UI, open the GitHub repo. Have one terminal on the VM.
 - 9 alert rules in `monitoring/alerts.yaml`.
 
 ## 7. What I would do next (30 s)
-- Argo CD for app deploys (pull instead of push), Vault or External Secrets, image signing (cosign)
-  and a vulnerability scan (Trivy) as a stage, a test boot of JCasC in CI, a staging namespace with promotion.
+- Argo CD for app deploys (pull instead of push), Vault or External Secrets, image signing (cosign),
+  a test boot of JCasC in CI, a staging namespace with promotion.
 
 ## Likely questions
 
