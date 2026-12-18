@@ -4,7 +4,7 @@ team: platform
 owner: demo-dev            # must be a login in access/users.yaml
 port: 8080
 replicas: 1
-health_path: /not-a-health-check
+health_path: /healthz
 metrics_path: /metrics     # optional: Prometheus scrapes it
 resources:
   cpu: 50m
