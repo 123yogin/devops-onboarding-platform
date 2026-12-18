@@ -7,5 +7,6 @@
     - sonarqube
     - nexus
     - k8s
+    - { role: access, tags: [access] }
     - jenkins
     - monitoring

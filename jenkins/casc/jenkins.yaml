@@ -3,16 +3,8 @@ jenkins:
   systemMessage: "DevOps onboarding platform. Config is managed in git (jenkins/casc); UI changes are overwritten."
   numExecutors: 2
   mode: NORMAL
-  securityRealm:
-    local:
-      allowsSignup: false
-      users:
-        - id: admin
-          # read from the Docker secret /run/secrets/jenkins_admin_password
-          password: ${jenkins_admin_password}
-  authorizationStrategy:
-    loggedInUsersCanDoAnything:
-      allowAnonymousRead: false
+  # securityRealm + authorizationStrategy are generated from access/users.yaml
+  # by access/apply.py into data/jenkins_casc_generated/security.yaml (see CASC_JENKINS_CONFIG).
 credentials:
   system:
     domainCredentials:

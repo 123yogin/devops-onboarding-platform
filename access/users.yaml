@@ -1,0 +1,14 @@
+# Who can use the platform. Change access ONLY by pull request to this file.
+#   - the PR check (access/validate.py) must pass
+#   - after merge, the VM pulls main and Ansible applies it (Jenkins, SonarQube, Nexus)
+#   - removing a person here removes their accounts
+# Roles:
+#   viewer    - read only everywhere
+#   developer - run Jenkins jobs, publish to Nexus, SonarQube user
+#   admin     - full admin in all three tools (keep this list short)
+users:
+  - login: demo-dev
+    name: Demo Developer
+    email: demo-dev@example.com
+    role: developer
+    reason: Example account to show the flow (safe to remove)

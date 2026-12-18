@@ -51,4 +51,12 @@ Work in progress (week 1).
   - Grafana dashboard "DevOps onboarding platform" (16 panels), built by monitoring/dashboard_gen.py
   - Grafana: kubectl -n monitoring port-forward svc/kps-grafana 3000:80
 
+- Day 7: access by pull request (role access, tag access).
+  - access/users.yaml is the only source of truth: login, name, email, role (viewer/developer/admin), reason
+  - PR check (.github/workflows/access-pr.yml) runs access/validate.py and prints the plan (+ add / - remove / ~ change)
+  - after merge, a systemd timer on the VM (ops/sync-main.sh, every 5 min) fast-forwards to origin/main and applies access
+  - access/apply.py creates/updates/removes accounts in Jenkins (matrix auth via generated JCasC), SonarQube and Nexus
+  - initial password per person in data/secrets/users/<login>.password (hand it over privately; never in git)
+  - checked: developer can build, viewer gets 403 on build, removed user gets 401 everywhere, re-runs change nothing
+
 Run: cd ansible && ansible-playbook site.yml

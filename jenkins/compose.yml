@@ -3,7 +3,7 @@ name: devops-platform-jenkins
 services:
   jenkins:
     build: .
-    image: devops-platform/jenkins:2   # bump the tag when the Dockerfile changes
+    image: devops-platform/jenkins:3   # bump the tag when the Dockerfile changes
     container_name: dp-jenkins
     restart: unless-stopped
     cgroup_parent: devops-platform.slice
@@ -11,7 +11,7 @@ services:
     cpus: 1.5
     environment:
       JAVA_OPTS: "-Xms512m -Xmx1g -Djenkins.install.runSetupWizard=false"
-      CASC_JENKINS_CONFIG: /casc
+      CASC_JENKINS_CONFIG: /casc,/casc-generated
     ports:
       - "127.0.0.1:8080:8080"
       - "${DEVOPS_NET_GW:-172.18.0.1}:8080:8080"   # for Prometheus in k3s (VM-local address)
@@ -19,6 +19,7 @@ services:
       - ${PLATFORM_ROOT:-/opt/devops-platform}/data/jenkins_home:/var/jenkins_home
       - ./casc:/casc:ro
       - ./pipelines:/pipelines:ro
+      - ${PLATFORM_ROOT:-/opt/devops-platform}/data/jenkins_casc_generated:/casc-generated:ro
     secrets:
       - jenkins_admin_password
       - sonar_token

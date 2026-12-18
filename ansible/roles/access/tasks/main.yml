@@ -1,0 +1,54 @@
+# Access by pull request: access/users.yaml is the only source of truth.
+- name: Validate access/users.yaml
+  ansible.builtin.command: python3 {{ platform_root }}/repo/access/validate.py {{ platform_root }}/repo/access/users.yaml
+  changed_when: false
+
+- name: Apply access to Jenkins, SonarQube and Nexus
+  ansible.builtin.command: python3 {{ platform_root }}/repo/access/apply.py
+  environment: { PLATFORM_ROOT: "{{ platform_root }}" }
+  register: access_apply
+  changed_when: "'CHANGED' in access_apply.stdout"
+
+- name: What changed
+  ansible.builtin.debug:
+    msg: "{{ access_apply.stdout_lines }}"
+  when: access_apply is changed
+
+- name: GitOps sync service (pull main, apply access when access/ changed)
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/devops-platform-sync.service
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=devops-platform: pull origin/main and apply access changes
+      After=network-online.target
+      [Service]
+      Type=oneshot
+      User=ubuntu
+      ExecStart={{ platform_root }}/repo/ops/sync-main.sh
+      TimeoutStartSec=15min
+  notify: reload systemd (access)
+
+- name: GitOps sync timer (every 5 minutes)
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/devops-platform-sync.timer
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=devops-platform: GitOps sync every 5 minutes
+      [Timer]
+      OnBootSec=2min
+      OnUnitActiveSec=5min
+      Persistent=true
+      [Install]
+      WantedBy=timers.target
+  notify: reload systemd (access)
+
+- name: Reload systemd now if the units changed
+  ansible.builtin.meta: flush_handlers
+
+- name: Timer enabled and running
+  ansible.builtin.systemd:
+    name: devops-platform-sync.timer
+    enabled: true
+    state: started

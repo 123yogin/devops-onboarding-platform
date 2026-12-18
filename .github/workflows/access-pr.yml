@@ -1,0 +1,21 @@
+# PR check for access changes: validates access/users.yaml and prints who gets added/removed.
+name: access-check
+on:
+  pull_request:
+    paths: ["access/**"]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: { fetch-depth: 0 }
+      - name: Install PyYAML
+        run: python3 -m pip install --quiet pyyaml
+      - name: Validate and show the plan
+        env: { BASE_REF: "${{ github.base_ref }}" }
+        run: |
+          git show "origin/${BASE_REF}:access/users.yaml" > /tmp/base-users.yaml 2>/dev/null || echo "users: []" > /tmp/base-users.yaml
+          python3 access/validate.py access/users.yaml --base /tmp/base-users.yaml | tee -a "$GITHUB_STEP_SUMMARY"

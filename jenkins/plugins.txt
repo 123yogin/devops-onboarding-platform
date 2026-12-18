@@ -7,3 +7,4 @@ credentials-binding
 timestamper
 sonar
 prometheus
+matrix-auth
