@@ -5,6 +5,8 @@ platform_mem_high: 6G
 platform_mem_max: 7G
 platform_cpu_quota: 200%
 platform_network: devops-net
+platform_subnet: 172.18.0.0/16
+platform_gateway: 172.18.0.1
 
 # Jenkins (localhost only, open via SSH tunnel)
 jenkins_port: 8080

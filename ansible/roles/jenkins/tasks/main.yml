@@ -29,6 +29,15 @@
     group: "1000"
     mode: "0400"
 
+- name: Machine-specific addresses for compose (jenkins/.env, not in git)
+  ansible.builtin.copy:
+    dest: "{{ platform_root }}/repo/jenkins/.env"
+    mode: "0644"
+    content: |
+      K8S_API_URL=https://{{ k8s_api_host }}:6443
+      DEVOPS_NET_GW={{ platform_gateway }}
+      PLATFORM_ROOT={{ platform_root }}
+
 - name: Build (only if missing) and start Jenkins
   community.docker.docker_compose_v2:
     project_src: "{{ platform_root }}/repo/jenkins"

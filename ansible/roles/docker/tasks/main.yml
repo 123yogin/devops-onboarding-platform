@@ -15,6 +15,10 @@
   community.docker.docker_network:
     name: "{{ platform_network }}"
     driver: bridge
+    # fixed addresses: the pipelines reach Nexus and SonarQube on the gateway {{ platform_gateway }}
+    ipam_config:
+      - subnet: "{{ platform_subnet }}"
+        gateway: "{{ platform_gateway }}"
     labels: { project: devops-onboarding-platform }
 
 - name: Smoke test - a container lands inside the capped slice

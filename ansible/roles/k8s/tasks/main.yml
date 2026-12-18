@@ -16,7 +16,12 @@
   register: k8s_fw
   changed_when: "'added' in k8s_fw.stdout"
 
+- name: Is there a saved firewall rule file?
+  ansible.builtin.stat: { path: /etc/iptables/rules.v4 }
+  register: k8s_rules_file
+
 - name: Firewall - same rule after reboot (/etc/iptables/rules.v4)
+  when: k8s_rules_file.stat.exists
   ansible.builtin.lineinfile:
     path: /etc/iptables/rules.v4
     line: '-A INPUT -s {{ k8s_net.stdout }} -p tcp -m tcp --dport 6443 -m comment --comment "devops-platform-jenkins-to-k8s-api" -j ACCEPT'

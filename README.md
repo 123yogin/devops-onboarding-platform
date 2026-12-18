@@ -87,20 +87,26 @@ seccomp, no service-account token, readiness and liveness probes, CPU and memory
 | `rca/` | root-cause analyses |
 
 ## Quick start
-Needs: Ubuntu 24.04 VM (arm64 or amd64, about 8 GB free), a k3s cluster with kube-prometheus-stack
-(release `kps`), sudo.
+Needs: a fresh Ubuntu 22.04 or 24.04 machine (arm64 or amd64), sudo, about 8 GB free memory and 20 GB disk.
 
 ```bash
-git clone https://github.com/123yogin/devops-onboarding-platform.git /opt/devops-platform/repo
-cd /opt/devops-platform/repo/ansible
-ansible-playbook site.yml -e nexus_accept_eula=true   # first run ~15 min; run again: changed=0
-ssh -N -L 8080:127.0.0.1:8080 -L 9000:127.0.0.1:9000 -L 8081:127.0.0.1:8081 <vm>   # UIs on localhost
+curl -fsSL https://raw.githubusercontent.com/123yogin/devops-onboarding-platform/main/install.sh | bash
 ```
-Admin passwords are in `/opt/devops-platform/data/secrets/` on the VM.
+or clone first and run `./install.sh`. It installs what is missing (Ansible, k3s, Helm, Prometheus/Grafana),
+clones this repo to `/opt/devops-platform/repo` and runs the playbook. First run takes about 15 minutes;
+running it again changes nothing.
+
+- Everything listens on `127.0.0.1` only. From a laptop: `ssh -N -L 8090:127.0.0.1:8090 <machine>`, then
+  open http://localhost:8090 (the deploy portal).
+- Portal login `demo-dev`; its password: `sudo cat /opt/devops-platform/data/secrets/users/demo-dev.password`.
+- Admin passwords are in `/opt/devops-platform/data/secrets/`.
+- Remove everything again: `./uninstall.sh` (add `--purge` to delete data and code too).
+- Already have k3s with kube-prometheus-stack (release `kps`)? Only the playbook is needed:
+  `cd ansible && ansible-playbook site.yml -e nexus_accept_eula=true`.
 
 ## Deploy portal (self-service UI)
 
-A small web app (`portal/`) over Jenkins and Kubernetes. Public demo: https://deploy-portal-bol.pages.dev
+A small web app (`portal/`) over Jenkins and Kubernetes, on `127.0.0.1:8090`.
 
 - **Guests** can look at everything: apps, builds, logs, scan results, quota, access list, RCAs.
 - **Developers and admins** (from `access/users.yaml`, same password as Jenkins) can deploy any public Git repo
@@ -109,8 +115,8 @@ A small web app (`portal/`) over Jenkins and Kubernetes. Public demo: https://de
   (validate, SonarQube gate, build with tests, Trivy scan, hardened deploy, smoke test, automatic rollback).
 - The portal has its own Jenkins login (read + build only) and reuses the namespaced deployer account. It only
   touches apps it created (`managed-by=devops-portal`).
-- It listens on `127.0.0.1:8090`. The public link is a Cloudflare Pages project (`portal/pages/`) that passes
-  requests through a Cloudflare tunnel: the VM opens no inbound port.
+- Optional public link: a Cloudflare tunnel to `127.0.0.1:8090`, with the Cloudflare Pages front door in
+  `portal/pages/` (set `ORIGIN` to your tunnel hostname). The machine opens no inbound port.
 - Try it with the sample app in `samples/hello-web`.
 
 ## Where it runs
