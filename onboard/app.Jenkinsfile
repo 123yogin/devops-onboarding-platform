@@ -95,6 +95,7 @@ spec:
           sh "python3 onboard/render.py apps/${APP}/app.yaml --image ${REG_PULL}/apps/${APP}:${env.TAG} > rendered.yaml"
         }
         container('kubectl') {
+          script { env.DEPLOY_STARTED = 'true' }   // from here on, a failure means: roll back
           sh """
             kubectl apply -f rendered.yaml
             kubectl annotate deployment/${APP} kubernetes.io/change-cause="${env.TAG} by ${env.BUILD_TAG}" --overwrite
@@ -118,12 +119,26 @@ spec:
   }
   post {
     failure {
-      container('kubectl') {
-        sh """
-          if kubectl rollout history deployment/${APP} 2>/dev/null | grep -q '^2 '; then
-            echo "rolling back ${APP}"; kubectl rollout undo deployment/${APP}; kubectl rollout status deployment/${APP} --timeout=120s || true
-          fi
-        """
+      script {
+        // Only undo a rollout this build started. A failure before Deploy (tests, quality gate, build)
+        // leaves the live version untouched, so undoing would wrongly go back to an older release.
+        if (env.DEPLOY_STARTED != 'true') {
+          echo "failed before deploy: live version of ${APP} not touched"
+          return
+        }
+        container('kubectl') {
+          sh """
+            revs=\$(kubectl rollout history deployment/${APP} 2>/dev/null | grep -cE '^[0-9]+ ' || true)
+            if [ "\$revs" -ge 2 ]; then
+              echo "rolling back ${APP}"
+              kubectl rollout undo deployment/${APP}
+              kubectl rollout status deployment/${APP} --timeout=120s
+              kubectl annotate deployment/${APP} kubernetes.io/change-cause="rollback after ${env.BUILD_TAG}" --overwrite
+            else
+              echo "first deploy of ${APP} failed: nothing to roll back to"
+            fi
+          """
+        }
       }
     }
   }

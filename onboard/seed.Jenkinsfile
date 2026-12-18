@@ -15,5 +15,27 @@ pipeline {
         }
       }
     }
+    stage('Offboard removed apps') {
+      // Kubernetes objects the platform made for an app whose folder is gone are deleted.
+      // Only objects labelled managed-by=devops-platform in dp-apps are considered.
+      steps {
+        withCredentials([file(credentialsId: 'kubeconfig-dp-apps', variable: 'KUBECONFIG')]) {
+          sh '''
+            set -e
+            [ -f onboard/render.py ] || { echo "checkout looks incomplete, skipping"; exit 0; }
+            keep=$(for f in apps/*/app.yaml; do [ -f "$f" ] && basename "$(dirname "$f")"; done; true)
+            sel=app.kubernetes.io/managed-by=devops-platform
+            live=$(kubectl -n dp-apps get deploy,svc,servicemonitor -l $sel -o jsonpath='{range .items[*]}{.metadata.labels.app}{"\\n"}{end}' | sort -u)
+            for a in $live; do
+              if ! printf '%s\\n' $keep | grep -qx "$a"; then
+                echo "offboarding $a"
+                kubectl -n dp-apps delete deploy,svc,servicemonitor -l "$sel,app=$a" --ignore-not-found
+              fi
+            done
+            echo "apps kept: $(echo $keep)"
+          '''
+        }
+      }
+    }
   }
 }
