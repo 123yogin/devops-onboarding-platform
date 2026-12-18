@@ -7,16 +7,17 @@
     mode: "0750"
   loop: [data, extensions, logs]
 
-- name: Generate SonarQube secrets once (DB password + admin password; never in git)
+- name: Generate SonarQube secrets once (DB password, admin password, monitoring passcode; never in git)
   ansible.builtin.shell: |
     umask 077
     d={{ platform_root }}/data/secrets
     [ -f $d/sonar.env ] || echo "POSTGRES_PASSWORD=$(openssl rand -hex 20)" | sed 'p;s/^POSTGRES_PASSWORD/SONAR_JDBC_PASSWORD/' > $d/sonar.env
     # SonarQube wants upper, lower, digit and symbol
-    [ -f $d/sonar_admin_password ] || printf '%sAa1!' "$(openssl rand -hex 12)" > $d/sonar_admin_password
+    [ -f $d/sonar_admin_password ] || { printf '%sAa1!' "$(openssl rand -hex 12)" > $d/sonar_admin_password; echo new; }
+    grep -q '^SONAR_WEB_SYSTEMPASSCODE=' $d/sonar.env || { echo "SONAR_WEB_SYSTEMPASSCODE=$(openssl rand -hex 20)" >> $d/sonar.env; echo new; }
     chown ubuntu:ubuntu $d/sonar.env $d/sonar_admin_password
-  args:
-    creates: "{{ platform_root }}/data/secrets/sonar_admin_password"
+  register: sonar_secrets
+  changed_when: "'new' in sonar_secrets.stdout"
   no_log: true
 
 - name: Start SonarQube and its database

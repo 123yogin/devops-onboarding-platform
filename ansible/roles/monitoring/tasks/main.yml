@@ -1,0 +1,47 @@
+# Reuses the Prometheus/Grafana already running in the cluster; adds only objects owned by this project.
+- name: Find the devops-net gateway (VM-local address the Docker services are published on for Prometheus)
+  ansible.builtin.command: docker network inspect {{ platform_network }} -f '{{ "{{" }}(index .IPAM.Config 0).Gateway{{ "}}" }}'
+  register: mon_gw
+  changed_when: false
+
+- name: Render scrape configs
+  ansible.builtin.template:
+    src: scrape.yaml.j2
+    dest: "{{ platform_root }}/repo/monitoring/scrape.generated.yaml"
+    mode: "0644"
+  vars: { devops_net_gw: "{{ mon_gw.stdout }}" }
+
+- name: Read monitoring secrets
+  ansible.builtin.shell: |
+    d={{ platform_root }}/data/secrets
+    sed -n 's/^SONAR_WEB_SYSTEMPASSCODE=//p' $d/sonar.env
+    cat $d/nexus_prometheus_password
+  register: mon_secrets
+  changed_when: false
+  no_log: true
+
+- name: Apply namespace dp-platform (first, so the secrets have a home)
+  ansible.builtin.shell: |
+    kubectl create namespace dp-platform --dry-run=client -o yaml | kubectl label --local -f - project=devops-onboarding-platform -o yaml | kubectl apply -f - | grep -v unchanged || true
+  environment: { KUBECONFIG: /etc/rancher/k3s/k3s.yaml }
+  register: mon_ns
+  changed_when: mon_ns.stdout | length > 0
+
+- name: Scrape credentials as Kubernetes secrets in dp-platform
+  ansible.builtin.shell: |
+    set -e
+    kubectl -n dp-platform create secret generic sonar-monitoring --from-literal=passcode="$SONAR_PC" --dry-run=client -o yaml | kubectl apply -f -
+    kubectl -n dp-platform create secret generic nexus-metrics --from-literal=username=prometheus --from-literal=password="$NEXUS_PW" --dry-run=client -o yaml | kubectl apply -f -
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+    SONAR_PC: "{{ mon_secrets.stdout_lines[0] }}"
+    NEXUS_PW: "{{ mon_secrets.stdout_lines[1] }}"
+  register: mon_sec
+  changed_when: mon_sec.stdout_lines | reject('search', ' unchanged$') | list | length > 0
+  no_log: true
+
+- name: Apply scrape configs, alert rules and dashboard
+  ansible.builtin.command: kubectl apply -f {{ platform_root }}/repo/monitoring/
+  environment: { KUBECONFIG: /etc/rancher/k3s/k3s.yaml }
+  register: mon_apply
+  changed_when: mon_apply.stdout_lines | reject('search', ' unchanged$') | list | length > 0

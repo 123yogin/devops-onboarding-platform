@@ -1,0 +1,51 @@
+# Prometheus is the kube-prometheus-stack already in namespace "monitoring" (shared cluster).
+# It picks up ScrapeConfigs labelled release=kps from any namespace. Our objects live in dp-platform.
+# Namespace dp-platform is created by the monitoring role (one owner, so re-runs stay unchanged).
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: ScrapeConfig
+metadata:
+  name: jenkins
+  namespace: dp-platform
+  labels: { release: kps, project: devops-onboarding-platform }
+spec:
+  metricsPath: /prometheus/
+  scrapeInterval: 60s
+  staticConfigs:
+    - targets: ["{{ devops_net_gw }}:{{ jenkins_port }}"]
+      labels: { service: jenkins, project: devops-onboarding-platform }
+---
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: ScrapeConfig
+metadata:
+  name: sonarqube
+  namespace: dp-platform
+  labels: { release: kps, project: devops-onboarding-platform }
+spec:
+  metricsPath: /api/monitoring/metrics
+  scrapeInterval: 60s
+  authorization:
+    type: Bearer
+    credentials: { name: sonar-monitoring, key: passcode }
+  staticConfigs:
+    - targets: ["{{ devops_net_gw }}:{{ sonar_port }}"]
+      labels: { service: sonarqube, project: devops-onboarding-platform }
+---
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: ScrapeConfig
+metadata:
+  name: nexus
+  namespace: dp-platform
+  labels: { release: kps, project: devops-onboarding-platform }
+spec:
+  metricsPath: /service/metrics/prometheus
+  scrapeInterval: 60s
+  metricRelabelings:
+    - sourceLabels: [__name__]
+      action: keep
+      regex: "jvm_memory_heap_(used|max)|jvm_vm_uptime|jvm_threads_.*|process_cpu_seconds_total|org_eclipse_jetty_ee10_webapp_WebAppContext_[1-5]xx_responses_total"
+  basicAuth:
+    username: { name: nexus-metrics, key: username }
+    password: { name: nexus-metrics, key: password }
+  staticConfigs:
+    - targets: ["{{ devops_net_gw }}:{{ nexus_port }}"]
+      labels: { service: nexus, project: devops-onboarding-platform }

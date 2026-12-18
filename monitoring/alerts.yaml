@@ -1,0 +1,62 @@
+# Alert rules for the platform. The shared Prometheus loads PrometheusRules from every namespace.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: devops-platform
+  namespace: dp-platform
+  labels: { release: kps, project: devops-onboarding-platform }
+spec:
+  groups:
+    - name: devops-platform.services
+      rules:
+        - alert: DPServiceDown
+          expr: up{project="devops-onboarding-platform"} == 0
+          for: 5m
+          labels: { severity: critical }
+          annotations:
+            summary: "{{ $labels.service }} is not answering"
+            runbook: "docker ps | grep dp-; docker logs dp-{{ $labels.service }}; re-run ansible-playbook site.yml"
+        - alert: DPJenkinsQueueStuck
+          expr: default_jenkins_executors_queue_length > 3
+          for: 15m
+          labels: { severity: warning }
+          annotations: { summary: "Jenkins has {{ $value }} builds waiting for 15 minutes" }
+        - alert: DPJenkinsBuildFailed
+          expr: default_jenkins_builds_last_build_result_ordinal == 2
+          labels: { severity: info }
+          annotations: { summary: "Last build of {{ $labels.jenkins_job }} failed" }
+        - alert: DPJvmHeapHigh
+          expr: |
+            (jvm_memory_bytes_used{area="heap",project="devops-onboarding-platform"} / jvm_memory_bytes_max{area="heap",project="devops-onboarding-platform"} > 0.9)
+            or (jvm_memory_heap_used{project="devops-onboarding-platform"} / jvm_memory_heap_max{project="devops-onboarding-platform"} > 0.9)
+          for: 10m
+          labels: { severity: warning }
+          annotations: { summary: "{{ $labels.service }} heap above 90% for 10 minutes" }
+        - alert: DPSonarQubeUnhealthy
+          expr: min by (service) ({__name__=~"sonarqube_health_(web|elasticsearch|compute_engine)_status"}) < 1
+          for: 5m
+          labels: { severity: critical }
+          annotations: { summary: "A SonarQube component reports unhealthy" }
+        - alert: DPSonarQubeDiskHigh
+          expr: sonarqube_elasticsearch_disk_usage_percent > 85
+          for: 15m
+          labels: { severity: warning }
+          annotations: { summary: "SonarQube search index disk at {{ $value | humanize }}%" }
+        - alert: DPNexusServerErrors
+          expr: rate(org_eclipse_jetty_ee10_webapp_WebAppContext_5xx_responses_total[5m]) > 0.1
+          for: 10m
+          labels: { severity: warning }
+          annotations: { summary: "Nexus returns 5xx errors" }
+    - name: devops-platform.apps
+      rules:
+        - alert: DPAppsQuotaNearlyFull
+          expr: |
+            kube_resourcequota{namespace="dp-apps",type="used"}
+              / ignoring(type) kube_resourcequota{namespace="dp-apps",type="hard"} > 0.8
+          for: 10m
+          labels: { severity: warning }
+          annotations: { summary: "dp-apps uses {{ $value | humanizePercentage }} of its {{ $labels.resource }} quota" }
+        - alert: DPAppsPodRestarting
+          expr: increase(kube_pod_container_status_restarts_total{namespace="dp-apps"}[15m]) > 3
+          labels: { severity: warning }
+          annotations: { summary: "{{ $labels.pod }} restarted more than 3 times in 15 minutes" }

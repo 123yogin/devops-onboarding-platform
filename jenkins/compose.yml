@@ -14,6 +14,7 @@ services:
       CASC_JENKINS_CONFIG: /casc
     ports:
       - "127.0.0.1:8080:8080"
+      - "${DEVOPS_NET_GW:-172.18.0.1}:8080:8080"   # for Prometheus in k3s (VM-local address)
     volumes:
       - ${PLATFORM_ROOT:-/opt/devops-platform}/data/jenkins_home:/var/jenkins_home
       - ./casc:/casc:ro

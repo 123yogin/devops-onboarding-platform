@@ -12,10 +12,11 @@
     d={{ platform_root }}/data/secrets
     [ -f $d/nexus_admin_password ] || openssl rand -hex 16 | tr -d '\n' > $d/nexus_admin_password
     [ -f $d/nexus_jenkins_password ] || openssl rand -hex 16 | tr -d '\n' > $d/nexus_jenkins_password
+    [ -f $d/nexus_prometheus_password ] || { openssl rand -hex 16 | tr -d '\n' > $d/nexus_prometheus_password; chown ubuntu:ubuntu $d/nexus_prometheus_password; }
     chown ubuntu:ubuntu $d/nexus_admin_password
     chown 1000:1000 $d/nexus_jenkins_password && chmod 0400 $d/nexus_jenkins_password
   args:
-    creates: "{{ platform_root }}/data/secrets/nexus_jenkins_password"
+    creates: "{{ platform_root }}/data/secrets/nexus_prometheus_password"
   no_log: true
 
 - name: Start Nexus
@@ -34,7 +35,7 @@
 - name: Read passwords
   ansible.builtin.slurp:
     src: "{{ platform_root }}/data/secrets/{{ item }}"
-  loop: [nexus_admin_password, nexus_jenkins_password]
+  loop: [nexus_admin_password, nexus_jenkins_password, nexus_prometheus_password]
   register: nexus_pw
   no_log: true
 
@@ -42,6 +43,7 @@
   ansible.builtin.set_fact:
     nexus_admin_pw: "{{ (nexus_pw.results[0].content | b64decode).strip() }}"
     nexus_jenkins_pw: "{{ (nexus_pw.results[1].content | b64decode).strip() }}"
+    nexus_prometheus_pw: "{{ (nexus_pw.results[2].content | b64decode).strip() }}"
   no_log: true
 
 - name: Is the first-start admin password file still there?
@@ -192,6 +194,15 @@
   changed_when: true
   no_log: true
 
+- name: List users
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ nexus_port }}/service/rest/v1/security/users"
+    user: admin
+    password: "{{ nexus_admin_pw }}"
+    force_basic_auth: true
+  register: nexus_user_all
+  no_log: true
+
 - name: Does the jenkins user exist?
   ansible.builtin.uri:
     url: "http://127.0.0.1:{{ nexus_port }}/service/rest/v1/security/users?userId=jenkins"
@@ -219,6 +230,51 @@
       roles: [ci-deployer]
     status_code: 200
   when: nexus_user.json | selectattr('userId', 'equalto', 'jenkins') | list | length == 0
+  changed_when: true
+  no_log: true
+
+- name: Does the metrics role exist?
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ nexus_port }}/service/rest/v1/security/roles/metrics-reader"
+    user: admin
+    password: "{{ nexus_admin_pw }}"
+    force_basic_auth: true
+    status_code: [200, 404]
+  register: nexus_mrole
+  no_log: true
+
+- name: Metrics role - can only read /service/metrics
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ nexus_port }}/service/rest/v1/security/roles"
+    method: POST
+    user: admin
+    password: "{{ nexus_admin_pw }}"
+    force_basic_auth: true
+    body_format: json
+    body: { id: metrics-reader, name: metrics-reader, description: Prometheus - read metrics only, privileges: [nx-metrics-all], roles: [] }
+    status_code: 200
+  when: nexus_mrole.status == 404
+  changed_when: true
+  no_log: true
+
+- name: Create the prometheus user (metrics only)
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ nexus_port }}/service/rest/v1/security/users"
+    method: POST
+    user: admin
+    password: "{{ nexus_admin_pw }}"
+    force_basic_auth: true
+    body_format: json
+    body:
+      userId: prometheus
+      firstName: Prometheus
+      lastName: Metrics
+      emailAddress: prometheus@localhost.local
+      password: "{{ nexus_prometheus_pw }}"
+      status: active
+      roles: [metrics-reader]
+    status_code: 200
+  when: nexus_user_all.json | selectattr('userId', 'equalto', 'prometheus') | list | length == 0
   changed_when: true
   no_log: true
 

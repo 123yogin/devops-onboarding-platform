@@ -1,0 +1,85 @@
+#!/usr/bin/env python3
+"""Builds monitoring/dashboard.yaml (Grafana dashboard as a ConfigMap the Grafana sidecar loads).
+Run: python3 monitoring/dashboard_gen.py"""
+import json, os
+
+DS = {"type": "prometheus", "uid": "${datasource}"}
+panels, pid = [], 0
+
+def panel(kind, title, exprs, x, y, w=8, h=6, unit=None, legend="{{service}}", extra=None):
+    global pid
+    pid += 1
+    p = {"id": pid, "type": kind, "title": title, "datasource": DS,
+         "gridPos": {"x": x, "y": y, "w": w, "h": h},
+         "targets": [{"refId": chr(65 + i), "expr": e, "legendFormat": legend} for i, e in enumerate(exprs)],
+         "fieldConfig": {"defaults": {}, "overrides": []}, "options": {}}
+    if unit: p["fieldConfig"]["defaults"]["unit"] = unit
+    if extra: p.update(extra)
+    panels.append(p)
+
+def row(title, y):
+    global pid
+    pid += 1
+    panels.append({"id": pid, "type": "row", "title": title, "collapsed": False,
+                   "gridPos": {"x": 0, "y": y, "w": 24, "h": 1}, "panels": []})
+
+updown = {"fieldConfig": {"defaults": {"mappings": [{"type": "value", "options": {
+    "0": {"text": "DOWN", "color": "red"}, "1": {"text": "UP", "color": "green"}}}],
+    "thresholds": {"mode": "absolute", "steps": [{"color": "red", "value": None}, {"color": "green", "value": 1}]}},
+    "overrides": []}, "options": {"colorMode": "background", "graphMode": "none"}}
+
+row("Services", 0)
+panel("stat", "Up", ['up{project="devops-onboarding-platform"}'], 0, 1, w=12, h=4, extra=updown)
+panel("stat", "Firing alerts", ['count(ALERTS{alertstate="firing",alertname=~"DP.*"}) or vector(0)'], 12, 1, w=6, h=4, legend="alerts",
+      extra={"fieldConfig": {"defaults": {"thresholds": {"mode": "absolute", "steps": [
+          {"color": "green", "value": None}, {"color": "red", "value": 1}]}}, "overrides": []},
+             "options": {"colorMode": "background", "graphMode": "none"}})
+panel("timeseries", "JVM heap used %", [
+    '100 * jvm_memory_bytes_used{area="heap",project="devops-onboarding-platform"} / jvm_memory_bytes_max{area="heap",project="devops-onboarding-platform"}',
+    '100 * jvm_memory_heap_used{project="devops-onboarding-platform"} / jvm_memory_heap_max{project="devops-onboarding-platform"}'],
+    18, 1, w=6, h=4, unit="percent")
+
+row("Jenkins", 5)
+panel("timeseries", "Executors", ["default_jenkins_executors_busy", "default_jenkins_executors_idle"], 0, 6,
+      legend="{{__name__}}")
+panel("timeseries", "Build queue", ["default_jenkins_executors_queue_length"], 8, 6, legend="queue")
+panel("table", "Last build per job (0 ok, 1 unstable, 2 failed, 4 aborted)",
+      ["default_jenkins_builds_last_build_result_ordinal"], 16, 6, legend="{{jenkins_job}}",
+      extra={"targets": [{"refId": "A", "expr": "default_jenkins_builds_last_build_result_ordinal",
+                          "format": "table", "instant": True}],
+             "transformations": [{"id": "organize", "options": {"includeByName": {"jenkins_job": True, "Value": True}}}]})
+
+row("SonarQube and Nexus", 12)
+panel("stat", "SonarQube health", ['{__name__=~"sonarqube_health_(web|elasticsearch|compute_engine)_status"}'], 0, 13,
+      legend="{{__name__}}", extra=updown)
+panel("timeseries", "SonarQube analyses waiting", ["sonarqube_compute_engine_pending_tasks_total"], 8, 13, legend="pending")
+panel("timeseries", "Nexus HTTP responses / s", [
+    'sum by (code) (label_replace(rate({__name__=~"org_eclipse_jetty_ee10_webapp_WebAppContext_.xx_responses_total"}[5m]), "code", "$1", "__name__", ".*_(.xx)_responses_total"))'],
+    16, 13, legend="{{code}}", unit="reqps")
+
+row("Apps namespace dp-apps", 19)
+panel("bargauge", "Quota used %", [
+    '100 * kube_resourcequota{namespace="dp-apps",type="used"} / ignoring(type) kube_resourcequota{namespace="dp-apps",type="hard"}'],
+    0, 20, w=12, legend="{{resource}}", unit="percent",
+    extra={"options": {"orientation": "horizontal", "displayMode": "gradient"},
+           "fieldConfig": {"defaults": {"unit": "percent", "min": 0, "max": 100, "thresholds": {"mode": "absolute", "steps": [
+               {"color": "green", "value": None}, {"color": "orange", "value": 70}, {"color": "red", "value": 80}]}}, "overrides": []}})
+panel("timeseries", "Pods by phase", ['sum by (phase) (kube_pod_status_phase{namespace="dp-apps"})'], 12, 20, w=6, legend="{{phase}}")
+panel("timeseries", "Container restarts (15m)", ['sum by (pod) (increase(kube_pod_container_status_restarts_total{namespace="dp-apps"}[15m]))'],
+      18, 20, w=6, legend="{{pod}}")
+
+dash = {"uid": "devops-platform", "title": "DevOps onboarding platform", "tags": ["devops-platform"],
+        "timezone": "browser", "schemaVersion": 39, "refresh": "1m", "time": {"from": "now-6h", "to": "now"},
+        "templating": {"list": [{"name": "datasource", "type": "datasource", "query": "prometheus", "label": "Data source"}]},
+        "panels": panels}
+
+out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dashboard.yaml")
+with open(out, "w") as f:
+    f.write("# Generated by dashboard_gen.py - edit that file, not this one.\n"
+            "# Lives in namespace monitoring because the shared Grafana only watches there for grafana_dashboard=1.\n")
+    f.write("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: devops-platform-dashboard\n  namespace: monitoring\n"
+            "  labels:\n    grafana_dashboard: \"1\"\n    project: devops-onboarding-platform\ndata:\n"
+            "  devops-platform.json: |\n")
+    for line in json.dumps(dash, indent=2).splitlines():
+        f.write("    " + line + "\n")
+print("wrote", out, len(panels), "panels")

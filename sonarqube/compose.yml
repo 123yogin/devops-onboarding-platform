@@ -37,11 +37,13 @@ services:
       SONAR_CE_JAVAOPTS: "-Xms128m -Xmx512m"
       SONAR_SEARCH_JAVAOPTS: "-Xms512m -Xmx512m"
       SONAR_TELEMETRY_ENABLE: "false"
+      # SONAR_WEB_SYSTEMPASSCODE (for /api/monitoring/metrics) comes from sonar.env
     ulimits:
       nofile: { soft: 131072, hard: 131072 }
       nproc: 8192
     ports:
       - "127.0.0.1:9000:9000"
+      - "${DEVOPS_NET_GW:-172.18.0.1}:9000:9000"   # for Prometheus in k3s (VM-local address)
     volumes:
       - ${PLATFORM_ROOT:-/opt/devops-platform}/data/sonar/data:/opt/sonarqube/data
       - ${PLATFORM_ROOT:-/opt/devops-platform}/data/sonar/extensions:/opt/sonarqube/extensions

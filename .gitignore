@@ -5,3 +5,6 @@
 # macOS copy junk
 ._*
 .DS_Store
+
+# rendered by Ansible (contains the VM-local gateway address)
+monitoring/scrape.generated.yaml

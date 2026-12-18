@@ -12,6 +12,7 @@ services:
       INSTALL4J_ADD_VM_PARAMS: "-Xms512m -Xmx768m -XX:MaxDirectMemorySize=512m -Djava.util.prefs.userRoot=/nexus-data/javaprefs"
     ports:
       - "127.0.0.1:8081:8081"
+      - "${DEVOPS_NET_GW:-172.18.0.1}:8081:8081"   # for Prometheus in k3s (VM-local address)
       - "127.0.0.1:8082:8082"
     volumes:
       - ${PLATFORM_ROOT:-/opt/devops-platform}/data/nexus:/nexus-data

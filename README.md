@@ -42,4 +42,13 @@ Work in progress (week 1).
   - firewall: one rule lets devops-net (Docker) reach the API on 6443 only (live + /etc/iptables/rules.v4), owner-approved
   - Jenkins image v2 has kubectl; credential kubeconfig-dp-apps; job k8s-smoke deploys an image from Nexus, waits for rollout, removes it
 
+- Day 6: monitoring (role monitoring). Second run shows changed=0.
+  - reuses the Prometheus + Grafana already in the cluster (namespace monitoring); no second copy
+  - ScrapeConfigs in namespace dp-platform: Jenkins (/prometheus/), SonarQube (passcode), Nexus (metrics-only user)
+  - Docker services are also published on the devops-net gateway (VM-local, not routable from outside) so Prometheus pods can reach them
+  - Nexus filtered from ~2,100 series to the 8 we use (shared Prometheus has a 768 MiB limit)
+  - 9 alert rules (monitoring/alerts.yaml): service down, Jenkins queue/failed builds, heap, SonarQube health/disk, Nexus 5xx, dp-apps quota and restarts
+  - Grafana dashboard "DevOps onboarding platform" (16 panels), built by monitoring/dashboard_gen.py
+  - Grafana: kubectl -n monitoring port-forward svc/kps-grafana 3000:80
+
 Run: cd ansible && ansible-playbook site.yml
