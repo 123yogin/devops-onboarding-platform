@@ -12,3 +12,8 @@ users:
     email: demo-dev@example.com
     role: developer
     reason: Example account to show the flow (safe to remove)
+  - login: demo-viewer
+    name: Demo Viewer
+    email: demo-viewer@example.com
+    role: viewer
+    reason: Example read-only account, added by pull request to show the flow
