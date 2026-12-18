@@ -37,7 +37,7 @@ flowchart TB
   end
   gh -- poll main --> timer
   gh -- "poll apps/, onboard/" --> jenkins
-  jenkins -- "seed job: app-&lt;name&gt; jobs" --> agent
+  jenkins -- "seed job: one app-NAME job per app" --> agent
   agent -- scan + quality gate --> sonar
   agent -- "kaniko build (tests inside) + push" --> nexus
   agent -- "deploy, smoke test, rollback" --> app
