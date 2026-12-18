@@ -69,4 +69,10 @@ Work in progress (week 1).
   - apps run hardened: numeric non-root user, read-only root FS, no capabilities, seccomp, probes, resource limits
   - checked with apps/hello-api: build 2 green in ~3.5 min, app answers, Prometheus scrapes it, images tagged <commit>-<build> in Nexus
 
+- Day 9: root-cause analyses (rca/).
+  - 5 blameless RCAs from real incidents in this build: Jenkins boot failure (Job DSL), jobs invisible on first boot,
+    runAsNonRoot with a non-numeric user, host firewall blocking the Kubernetes API, Ansible false changes
+  - each has impact, detection, timeline, 5 whys, fix (with commit) and prevention items (done / open)
+  - rca/TEMPLATE.md for new incidents
+
 Run: cd ansible && ansible-playbook site.yml
