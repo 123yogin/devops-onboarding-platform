@@ -24,7 +24,8 @@ def render(a, image):
                 "spec": {
                     "automountServiceAccountToken": False,
                     "imagePullSecrets": [{"name": "nexus-pull"}],
-                    "securityContext": {"runAsNonRoot": True, "seccompProfile": {"type": "RuntimeDefault"}},
+                    "securityContext": {"runAsNonRoot": True, "runAsUser": 65532, "runAsGroup": 65532,
+                                        "seccompProfile": {"type": "RuntimeDefault"}},  # numeric: kubelet can verify non-root
                     "containers": [{
                         "name": name, "image": image, "imagePullPolicy": "IfNotPresent",
                         "ports": [{"name": "http", "containerPort": port}],
