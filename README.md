@@ -59,4 +59,14 @@ Work in progress (week 1).
   - initial password per person in data/secrets/users/<login>.password (hand it over privately; never in git)
   - checked: developer can build, viewer gets 403 on build, removed user gets 401 everywhere, re-runs change nothing
 
+- Day 8: self-service onboarding.
+  - a team adds apps/<name>/ (code + Dockerfile + app.yaml) by pull request; the PR check runs onboard/validate_app.py
+    (owner must be in access/users.yaml, no secret-looking env vars)
+  - Jenkins job onboard-seed polls main and creates one job app-<name> per app (removing the folder removes the job)
+  - app-<name> runs on a throw-away pod in dp-apps (Jenkins kubernetes plugin), not on the controller:
+    validate -> SonarQube scan + quality gate -> Kaniko build (app tests run inside the build) + push to Nexus
+    -> render Deployment/Service/ServiceMonitor (onboard/render.py) -> rollout -> smoke test -> rollback on failure
+  - apps run hardened: numeric non-root user, read-only root FS, no capabilities, seccomp, probes, resource limits
+  - checked with apps/hello-api: build 2 green in ~3.5 min, app answers, Prometheus scrapes it, images tagged <commit>-<build> in Nexus
+
 Run: cd ansible && ansible-playbook site.yml
