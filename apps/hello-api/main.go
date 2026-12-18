@@ -23,7 +23,7 @@ func newMux() *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
-		fmt.Fprintf(w, "%s from hello-api\n", greeting())
+		fmt.Fprintf(w, "%s from hello_api\n", greeting())
 	})
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintln(w, "ok")
