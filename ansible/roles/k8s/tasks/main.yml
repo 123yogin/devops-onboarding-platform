@@ -87,6 +87,19 @@
   changed_when: "' unchanged' not in k8s_pull.stdout"
   no_log: true
 
+- name: Push secret for build pods (Nexus via the devops-net gateway)
+  ansible.builtin.shell: |
+    gw=$(docker network inspect {{ platform_network }} -f '{{ "{{" }}(index .IPAM.Config 0).Gateway{{ "}}" }}')
+    kubectl -n dp-apps create secret docker-registry nexus-push \
+      --docker-server=$gw:{{ nexus_docker_port }} --docker-username=jenkins \
+      --docker-password="$NEXUS_PW" --dry-run=client -o yaml | kubectl apply -f -
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+    NEXUS_PW: "{{ k8s_nexus_pw.content | b64decode }}"
+  register: k8s_push
+  changed_when: "' unchanged' not in k8s_push.stdout"
+  no_log: true
+
 - name: Check - deployer can create deployments in dp-apps
   ansible.builtin.command: kubectl auth can-i create deployments -n dp-apps --as=system:serviceaccount:dp-apps:jenkins-deployer
   environment: { KUBECONFIG: /etc/rancher/k3s/k3s.yaml }

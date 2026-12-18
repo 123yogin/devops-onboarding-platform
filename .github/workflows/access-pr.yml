@@ -1,4 +1,4 @@
-# PR check: validates access/users.yaml and prints who gets added/removed.
+# PR check: validates access/users.yaml (prints who gets added/removed) and apps/<name>/app.yaml.
 # Runs on every PR (it is a required check on main); it only validates when access/ changed.
 name: access-check
 on:
@@ -12,15 +12,26 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: { fetch-depth: 0 }
-      - name: Did access/ change?
+      - name: What changed?
         id: diff
         env: { BASE_REF: "${{ github.base_ref }}" }
         run: |
-          if git diff --name-only "origin/${BASE_REF}...HEAD" | grep -q '^access/'; then echo "changed=true" >> "$GITHUB_OUTPUT"
+          files=$(git diff --name-only "origin/${BASE_REF}...HEAD")
+          if echo "$files" | grep -q '^access/'; then echo "changed=true" >> "$GITHUB_OUTPUT"
           else echo "No access changes in this PR." | tee -a "$GITHUB_STEP_SUMMARY"; fi
+          apps=$(echo "$files" | grep -E '^apps/[^/]+/' | cut -d/ -f2 | sort -u | tr '\n' ' ')
+          echo "apps=$apps" >> "$GITHUB_OUTPUT"
       - name: Install PyYAML
-        if: steps.diff.outputs.changed == 'true'
+        if: steps.diff.outputs.changed == 'true' || steps.diff.outputs.apps != ''
         run: python3 -m pip install --quiet pyyaml
+      - name: Validate onboarding files
+        if: steps.diff.outputs.apps != ''
+        env: { APPS: "${{ steps.diff.outputs.apps }}" }
+        run: |
+          for a in $APPS; do
+            if [ -f "apps/$a/app.yaml" ]; then python3 onboard/validate_app.py "apps/$a/app.yaml" | tee -a "$GITHUB_STEP_SUMMARY"
+            else echo "apps/$a removed (offboarding)" | tee -a "$GITHUB_STEP_SUMMARY"; fi
+          done
       - name: Validate and show the plan
         if: steps.diff.outputs.changed == 'true'
         env: { BASE_REF: "${{ github.base_ref }}" }

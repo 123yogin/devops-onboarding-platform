@@ -50,6 +50,41 @@
   register: jenkins_pw
   no_log: true
 
+# Jobs that JCasC creates on the very first boot can be written to disk while Jenkins is still
+# loading jobs, and then stay invisible until a reload. Detect that and reload from disk.
+- name: Are all JCasC jobs loaded?
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ jenkins_port }}/job/{{ item }}/api/json"
+    user: admin
+    password: "{{ jenkins_pw.content | b64decode }}"
+    force_basic_auth: true
+    status_code: [200, 404]
+  loop: [platform-smoke, k8s-smoke, onboard-seed]
+  register: jenkins_jobs
+  no_log: true
+
+- name: Jenkins reload from disk (only when a job is missing)
+  ansible.builtin.shell: |
+    set -e
+    pw=$(cat {{ platform_root }}/data/secrets/jenkins_admin_password); c=$(mktemp)
+    crumb=$(curl -s -c $c -u admin:$pw http://127.0.0.1:{{ jenkins_port }}/crumbIssuer/api/json | python3 -c 'import json,sys;d=json.load(sys.stdin);print(d["crumbRequestField"]+":"+d["crumb"])')
+    curl -s -b $c -o /dev/null -w '%{http_code}' -u admin:$pw -H "$crumb" -X POST http://127.0.0.1:{{ jenkins_port }}/reload
+    rm -f $c
+  when: jenkins_jobs.results | selectattr('status', 'equalto', 404) | list | length > 0
+  no_log: true
+
+- name: Wait for Jenkins after a reload
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ jenkins_port }}/job/onboard-seed/api/json"
+    user: admin
+    password: "{{ jenkins_pw.content | b64decode }}"
+    force_basic_auth: true
+  register: jenkins_after
+  until: jenkins_after.status == 200
+  retries: 30
+  delay: 5
+  no_log: true
+
 - name: Check - admin can log in and the JCasC smoke job exists
   ansible.builtin.uri:
     url: "http://127.0.0.1:{{ jenkins_port }}/job/platform-smoke/api/json"

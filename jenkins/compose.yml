@@ -3,7 +3,7 @@ name: devops-platform-jenkins
 services:
   jenkins:
     build: .
-    image: devops-platform/jenkins:3   # bump the tag when the Dockerfile changes
+    image: devops-platform/jenkins:4   # bump the tag when the Dockerfile changes
     container_name: dp-jenkins
     restart: unless-stopped
     cgroup_parent: devops-platform.slice
@@ -12,6 +12,9 @@ services:
     environment:
       JAVA_OPTS: "-Xms512m -Xmx1g -Djenkins.install.runSetupWizard=false"
       CASC_JENKINS_CONFIG: /casc,/casc-generated
+      # VM-specific: Kubernetes API and the devops-net gateway that agent pods use to reach Jenkins
+      K8S_API_URL: ${K8S_API_URL:-https://10.200.0.185:6443}
+      DEVOPS_NET_GW: ${DEVOPS_NET_GW:-172.18.0.1}
     ports:
       - "127.0.0.1:8080:8080"
       - "${DEVOPS_NET_GW:-172.18.0.1}:8080:8080"   # for Prometheus in k3s (VM-local address)

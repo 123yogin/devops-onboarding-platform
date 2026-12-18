@@ -8,3 +8,4 @@ timestamper
 sonar
 prometheus
 matrix-auth
+kubernetes

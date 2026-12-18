@@ -3,6 +3,19 @@ jenkins:
   systemMessage: "DevOps onboarding platform. Config is managed in git (jenkins/casc); UI changes are overwritten."
   numExecutors: 2
   mode: NORMAL
+  # Build agents run as throw-away pods in dp-apps (not on the controller)
+  clouds:
+    - kubernetes:
+        name: k3s
+        serverUrl: "${K8S_API_URL}"
+        credentialsId: kubeconfig-dp-apps
+        namespace: dp-apps
+        jenkinsUrl: "http://${DEVOPS_NET_GW}:8080/"
+        webSocket: true
+        containerCapStr: "2"
+        podRetention: never
+        connectTimeout: 10
+        readTimeout: 60
   # securityRealm + authorizationStrategy are generated from access/users.yaml
   # by access/apply.py into data/jenkins_casc_generated/security.yaml (see CASC_JENKINS_CONFIG).
 credentials:
@@ -26,6 +39,10 @@ credentials:
               description: Kubernetes access, namespace dp-apps only (ServiceAccount jenkins-deployer)
               fileName: kubeconfig
               secretBytes: ${readFileBase64:/run/secrets/kubeconfig_jenkins}
+security:
+  globalJobDslSecurityConfiguration:
+    # Job DSL only runs onboard/jobs.groovy from the PR-protected repo
+    useScriptSecurity: false
 unclassified:
   location:
     url: http://localhost:8080/
@@ -61,6 +78,25 @@ jobs:
           cps {
             sandbox(true)
             script(new File('/pipelines/k8s-smoke.Jenkinsfile').text)
+          }
+        }
+      }
+  - script: |
+      pipelineJob('onboard-seed') {
+        description('Creates one app-<name> job per apps/<name>/app.yaml in the repo. Created by JCasC.')
+        properties { disableConcurrentBuilds() }
+        triggers { scm('H/5 * * * *') }
+        definition {
+          cpsScm {
+            scm {
+              git {
+                remote { url('https://github.com/123yogin/devops-onboarding-platform.git') }
+                branch('*/main')
+                extensions { pathRestriction { includedRegions('apps/.*\nonboard/.*'); excludedRegions('') } }
+              }
+            }
+            scriptPath('onboard/seed.Jenkinsfile')
+            lightweight(false)
           }
         }
       }

@@ -1,0 +1,13 @@
+# Onboarding file: adding apps/<name>/ with this file (by pull request) is all a team does.
+name: hello-api            # must match the folder name
+team: platform
+owner: demo-dev            # must be a login in access/users.yaml
+port: 8080
+replicas: 1
+health_path: /healthz
+metrics_path: /metrics     # optional: Prometheus scrapes it
+resources:
+  cpu: 50m
+  memory: 32Mi
+env:
+  APP_GREETING: hello
