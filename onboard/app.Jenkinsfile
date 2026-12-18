@@ -1,4 +1,4 @@
-// app-<name>: validate -> SonarQube (quality gate) -> Kaniko build (runs the app tests) + push to Nexus
+// app-<name>: validate -> SonarQube (quality gate) -> Kaniko build (runs the app tests) + push to Nexus -> Trivy scan
 // -> deploy to dp-apps -> smoke test. Runs on a throw-away pod in dp-apps, not on the Jenkins controller.
 def APP = env.JOB_NAME.replaceFirst(/^app-/, '')
 def REG_PUSH = '172.18.0.1:8082'     // Nexus as seen from pods (devops-net gateway, VM-local)
@@ -32,6 +32,13 @@ spec:
       args: [infinity]
       resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { cpu: "1", memory: 1Gi } }
       volumeMounts: [{ name: push-config, mountPath: /kaniko/.docker }]
+    - name: trivy
+      image: aquasec/trivy:0.77.0
+      command: [sleep]
+      args: [infinity]
+      env: [{ name: TRIVY_CACHE_DIR, value: /tmp/trivy }]
+      resources: { requests: { cpu: 100m, memory: 128Mi }, limits: { cpu: "1", memory: 1Gi } }
+      volumeMounts: [{ name: push-config, mountPath: /root/.docker }]
     - name: kubectl
       image: alpine/k8s:1.37.3
       command: [sleep]
@@ -43,7 +50,7 @@ spec:
 '''
     }
   }
-  options { timestamps(); timeout(time: 30, unit: 'MINUTES'); buildDiscarder(logRotator(numToKeepStr: '20')) }
+  options { timestamps(); disableConcurrentBuilds(); timeout(time: 30, unit: 'MINUTES'); buildDiscarder(logRotator(numToKeepStr: '20')) }
   stages {
     stage('Validate') {
       steps {
@@ -85,6 +92,20 @@ spec:
             /kaniko/executor --context dir://\$WORKSPACE/apps/${APP} --dockerfile Dockerfile \\
               --destination ${REG_PUSH}/apps/${APP}:${env.TAG} --insecure --cache=false \\
               --label org.opencontainers.image.revision=${env.GIT_COMMIT}
+          """
+        }
+      }
+    }
+    stage('Image scan') {
+      // Trivy scans the pushed image. CRITICAL vulnerabilities with a fix available stop the deploy;
+      // HIGH ones are listed in the log. A failed image stays in Nexus but is never deployed.
+      steps {
+        container('trivy') {
+          sh """
+            trivy image --insecure --no-progress --ignore-unfixed --scanners vuln \
+              --severity HIGH,CRITICAL --exit-code 0 ${REG_PUSH}/apps/${APP}:${env.TAG}
+            trivy image --insecure --no-progress --ignore-unfixed --scanners vuln --skip-db-update \
+              --severity CRITICAL --exit-code 1 ${REG_PUSH}/apps/${APP}:${env.TAG}
           """
         }
       }
