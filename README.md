@@ -100,7 +100,7 @@ Admin passwords are in `/opt/devops-platform/data/secrets/` on the VM.
 
 ## Deploy portal (self-service UI)
 
-A small web app (`portal/`) over Jenkins and Kubernetes. Public demo: https://deploy-showcase.dailybudget.dpdns.org
+A small web app (`portal/`) over Jenkins and Kubernetes. Public demo: https://deploy-portal-bol.pages.dev
 
 - **Guests** can look at everything: apps, builds, logs, scan results, quota, access list, RCAs.
 - **Developers and admins** (from `access/users.yaml`, same password as Jenkins) can deploy any public Git repo
@@ -109,7 +109,8 @@ A small web app (`portal/`) over Jenkins and Kubernetes. Public demo: https://de
   (validate, SonarQube gate, build with tests, Trivy scan, hardened deploy, smoke test, automatic rollback).
 - The portal has its own Jenkins login (read + build only) and reuses the namespaced deployer account. It only
   touches apps it created (`managed-by=devops-portal`).
-- It listens on `127.0.0.1:8090`. The public link is a Cloudflare tunnel: the VM opens no inbound port.
+- It listens on `127.0.0.1:8090`. The public link is a Cloudflare Pages project (`portal/pages/`) that passes
+  requests through a Cloudflare tunnel: the VM opens no inbound port.
 - Try it with the sample app in `samples/hello-web`.
 
 ## Where it runs

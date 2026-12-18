@@ -3,7 +3,7 @@ name: devops-platform-portal
 services:
   portal:
     build: .
-    image: devops-platform/portal:1
+    image: devops-platform/portal:2
     container_name: dp-portal
     restart: unless-stopped
     cgroup_parent: devops-platform.slice
@@ -22,12 +22,15 @@ services:
       - ${PLATFORM_ROOT:-/opt/devops-platform}/repo:/repo:ro
     secrets:
       - portal_session_key
+      - portal_proxy_key
       - portal_jenkins_password
       - kubeconfig_jenkins
     networks: [devops-net]
     labels:
       project: devops-onboarding-platform
 secrets:
+  portal_proxy_key:
+    file: ${PLATFORM_ROOT:-/opt/devops-platform}/data/secrets/portal_proxy_key
   portal_session_key:
     file: ${PLATFORM_ROOT:-/opt/devops-platform}/data/secrets/portal_session_key
   portal_jenkins_password:

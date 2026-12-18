@@ -7,6 +7,15 @@
     creates: "{{ platform_root }}/data/secrets/portal_session_key"
   no_log: true
 
+- name: Key shared with the Cloudflare Pages front door (generated once)
+  ansible.builtin.shell: |
+    umask 077
+    openssl rand -hex 32 > {{ platform_root }}/data/secrets/portal_proxy_key
+    chown 1000:1000 {{ platform_root }}/data/secrets/portal_proxy_key && chmod 0400 {{ platform_root }}/data/secrets/portal_proxy_key
+  args:
+    creates: "{{ platform_root }}/data/secrets/portal_proxy_key"
+  no_log: true
+
 - name: Copy of the portal's Jenkins password that the container user can read
   ansible.builtin.copy:
     src: "{{ platform_root }}/data/secrets/users/portal.password"

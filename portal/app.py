@@ -21,6 +21,11 @@ def secret(name):
         return f.read().strip()
 
 
+try:
+    PROXY_KEY = secret("portal_proxy_key")
+except OSError:
+    PROXY_KEY = ""
+
 app = Flask(__name__)
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 app.secret_key = secret("portal_session_key")
@@ -297,6 +302,10 @@ _fails = {}
 
 
 def client_ip():
+    # behind the Pages front door the real visitor address arrives in X-Portal-Client, trusted only with the key
+    key = request.headers.get("X-Portal-Key", "")
+    if PROXY_KEY and key and hmac.compare_digest(key, PROXY_KEY) and request.headers.get("X-Portal-Client"):
+        return request.headers["X-Portal-Client"]
     return request.headers.get("CF-Connecting-IP") or request.remote_addr or "?"
 
 

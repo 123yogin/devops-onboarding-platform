@@ -17,7 +17,7 @@ spec:
     # room for one build pod (about 2.3 GiB limits) next to the running apps
     requests.cpu: "2"
     requests.memory: 2Gi
-    limits.cpu: "4"
+    limits.cpu: "6"    # a build pod takes 3.5; the rest is room for apps and their rollouts
     limits.memory: 4Gi
     pods: "20"
     services.nodeports: "0"
