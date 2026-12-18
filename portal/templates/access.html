@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% from "_m.html" import chip %}
+{% block main %}
+<header class="head"><div><h1>Access</h1><p class="sub">One file decides who can use the tools. A change is a pull request: checked, merged, then applied within 5 minutes.</p></div>
+<a class="btn" href="https://github.com/123yogin/devops-onboarding-platform/edit/main/access/users.yaml" rel="noopener">Request access on GitHub</a></header>
+<section class="sec"><h2>People</h2>
+<div class="box panel"><table><thead><tr><th scope="col" class="w20">Login</th><th scope="col" class="w20">Name</th><th scope="col" class="w16">Role</th><th scope="col">Reason</th></tr></thead>
+<tbody>{% for u in people %}<tr><th scope="row">{{ u.login }}</th><td>{{ u.name }}</td><td>{{ chip('run' if u.role == 'developer' else ('bad' if u.role == 'admin' else 'neu'), u.role | capitalize) }}</td><td>{{ u.reason }}</td></tr>{% endfor %}</tbody></table></div></section>
+<div class="row">
+<section class="sec wide"><h2>What each role can do</h2>
+<div class="box panel"><table><thead><tr><th scope="col" class="w16">Role</th><th scope="col" class="w20">This portal</th><th scope="col" class="w20">Jenkins</th><th scope="col" class="w20">SonarQube</th><th scope="col">Nexus</th></tr></thead>
+<tbody><tr><th scope="row">Guest</th><td>look</td><td>nothing</td><td>nothing</td><td>nothing</td></tr>
+<tr><th scope="row">Viewer</th><td>look</td><td>see jobs and logs</td><td>see reports</td><td>pull images</td></tr>
+<tr><th scope="row">Developer</th><td>deploy, roll back, remove</td><td>start builds</td><td>see reports</td><td>push and pull images</td></tr>
+<tr><th scope="row">Admin</th><td>deploy, roll back, remove</td><td>everything</td><td>administrator</td><td>everything</td></tr></tbody></table></div></section>
+<section class="sec"><h2>How a change travels</h2><ol class="steps panel">
+{% for t in ['A pull request edits access/users.yaml', 'The check validates it and prints the plan', 'It is merged to the protected main branch', 'A timer applies it to all three tools'] %}<li><span class="num">{{ loop.index }}</span><span class="grow">{{ t }}</span></li>{% endfor %}</ol></section>
+</div>
+{% endblock %}

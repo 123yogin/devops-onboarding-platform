@@ -1,0 +1,24 @@
+{% extends "base.html" %}{% from "_m.html" import chip %}
+{% block main %}
+<header class="head"><div><h1>Security</h1><p class="sub">Each build is checked twice before it can go live: the code by SonarQube, the image by Trivy.</p></div></header>
+<section class="sec"><h2>Results per build</h2>
+<div class="box panel"><table>
+<thead><tr><th scope="col" class="w14">Build</th><th scope="col" class="w20">App</th><th scope="col" class="w20">Quality gate</th><th scope="col" class="w16">Critical</th><th scope="col" class="w14">High</th><th scope="col">Outcome</th></tr></thead>
+<tbody>{% for r in rows %}<tr><th scope="row"><a href="/deployments/{{ r.job }}/{{ r.n }}">{{ 'P' if r.via == 'portal' else '' }}{{ r.n }}</a></th><td>{{ r.app }}</td>
+<td>{% if r.gate %}{{ chip('ok', 'Passed') if r.gate == 'PASSED' else chip('bad', r.gate | capitalize) }}{% else %}<span class="muted">-</span>{% endif %}</td>
+<td>{{ r.critical if r.critical is defined else '-' }}</td><td>{{ r.high if r.high is defined else '-' }}</td><td>{{ chip(r.kind, r.label) }}</td></tr>
+{% else %}<tr><th scope="row">No scanned builds yet</th><td></td><td></td><td></td><td></td><td></td></tr>{% endfor %}</tbody></table></div>
+<p class="hint">Builds made before the image scan was added show a dash. High issues are listed in the build log; only critical ones with a fix block a deploy.</p></section>
+<div class="row">
+<section class="sec"><h2>Gates on every build</h2><ul class="kv panel">
+<li><span class="k">Code</span><span class="v">SonarQube quality gate must pass</span></li>
+<li><span class="k">Tests</span><span class="v">run inside the image build</span></li>
+<li><span class="k">Image</span><span class="v">critical issue with a fix = blocked</span></li>
+<li><span class="k">Health</span><span class="v">not ready in 180 s = rolled back</span></li></ul></section>
+<section class="sec"><h2>Rules every app runs under</h2><ul class="kv panel">
+<li><span class="k">Container user</span><span class="v">numeric, non-root</span></li>
+<li><span class="k">File system</span><span class="v">read-only</span></li>
+<li><span class="k">Network</span><span class="v">deny by default</span></li>
+<li><span class="k">Deploy rights</span><span class="v">one service account, one namespace</span></li></ul></section>
+</div>
+{% endblock %}

@@ -14,7 +14,8 @@ USERS_DIR = f"{SECRETS}/users"
 STATE = f"{ROOT}/data/access-state.json"
 CASC_OUT = f"{ROOT}/data/jenkins_casc_generated/security.yaml"
 JENKINS, SONAR, NEXUS = "http://127.0.0.1:8080", "http://127.0.0.1:9000", "http://127.0.0.1:8081"
-SYSTEM = {"admin", "jenkins", "prometheus", "anonymous"}
+SYSTEM = {"admin", "jenkins", "prometheus", "anonymous", "portal"}
+PORTAL_PERMS = ["Overall/Read", "Job/Read", "Job/Build", "Job/Cancel", "View/Read"]  # the deploy portal's own login
 
 JENKINS_PERMS = {
     "viewer": ["Overall/Read", "Job/Read", "View/Read"],
@@ -97,6 +98,8 @@ def ensure_password(login):
 def jenkins_config(users, hashes):
     realm_users = [{"id": "admin", "password": "${jenkins_admin_password}"}]
     entries = [{"user": {"name": "admin", "permissions": ["Overall/Administer"]}}]
+    realm_users.append({"id": "portal", "name": "Deploy portal (service account)", "password": "#jbcrypt:" + hashes["portal"]})
+    entries.append({"user": {"name": "portal", "permissions": PORTAL_PERMS}})
     for login, u in sorted(users.items()):
         realm_users.append({"id": login, "name": u["name"], "password": "#jbcrypt:" + hashes[login],
                             "properties": [{"mailer": {"emailAddress": u["email"]}}]})
@@ -208,6 +211,7 @@ def main():
     pws, hashes = {}, {}
     for login in users:
         pws[login], hashes[login] = ensure_password(login)
+    _, hashes["portal"] = ensure_password("portal")
     nexus_apply(users, pws, removed)
     sonar_apply(users, pws, removed)
     jenkins_apply(users, hashes, removed)

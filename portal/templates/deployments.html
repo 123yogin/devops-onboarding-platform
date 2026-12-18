@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% from "_m.html" import builds_table %}
+{% block main %}
+<header class="head"><div><h1>Deployments</h1><p class="sub">Every build of every app, newest first. A build that fails never replaces the live version.</p></div><a class="btn" href="/deploy">Deploy an app</a></header>
+<section class="panel figs" aria-label="Totals">
+<div><div class="fig">{{ counts.ok }} succeeded</div><div class="cap">deploy, rollback or remove</div></div>
+<div><div class="fig">{{ counts.bad }} failed</div><div class="cap">blocked or rolled back</div></div>
+<div><div class="fig">{{ counts.neu }} aborted</div><div class="cap">stopped by a person</div></div>
+<div><div class="fig">{{ counts.run }} running</div><div class="cap">right now</div></div>
+</section>
+<section class="sec"><h2>All builds</h2>{{ builds_table(builds) }}<p class="hint">Build numbers starting with P were started from this portal; the others by a push to Git.</p></section>
+{% endblock %}

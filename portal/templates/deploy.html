@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block main %}
+<header class="head"><div><h1>Deploy an app</h1><p class="sub">Point at a Git repository with a Dockerfile. The platform builds, checks and deploys it for you.</p></div></header>
+{% if errors %}<ul class="errors" role="alert">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+{% if not can_deploy %}<div class="banner neu" role="status"><strong>Sign in to deploy</strong><span>Guests can look at everything. Deploying needs the developer or admin role.</span><a class="btn" href="/login?next=/deploy">Sign in</a></div>{% endif %}
+<div class="row">
+<form class="stack wide sec" method="post" action="/deploy">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<fieldset><legend>1. Source</legend>
+<div class="fields"><div><label for="repo">Git repository</label><input id="repo" name="repo" type="text" value="{{ v.repo }}" required><p class="hint">Public https link on GitHub, GitLab or Bitbucket.</p></div></div>
+<div class="fields"><div><label for="branch">Branch</label><input id="branch" name="branch" type="text" value="{{ v.branch }}" required></div>
+<div><label for="subdir">Folder with the Dockerfile</label><input class="m" id="subdir" name="subdir" type="text" value="{{ v.subdir }}" required><p class="hint">Use a dot for the repo root.</p></div></div>
+</fieldset>
+<fieldset><legend>2. App</legend>
+<div class="fields"><div><label for="app">App name</label><input class="m" id="app" name="app" type="text" value="{{ v.app }}" required><p class="hint">Lower case letters, digits and dashes. An existing portal app with this name is updated.</p></div>
+<div><label for="team">Team</label><input id="team" name="team" type="text" value="{{ v.team }}" required></div></div>
+</fieldset>
+<fieldset><legend>3. Runtime</legend>
+<div class="fields"><div><label for="port">Port</label><input class="m" id="port" name="port" type="number" min="1024" max="65535" value="{{ v.port }}" required></div>
+<div><label for="health">Health check path</label><input class="m" id="health" name="health" type="text" value="{{ v.health }}" required></div>
+<div><label for="replicas">Copies</label><select id="replicas" name="replicas">{% for n in ['1','2','3'] %}<option{% if v.replicas == n %} selected{% endif %}>{{ n }}</option>{% endfor %}</select></div></div>
+<p class="hint">The app runs as a non-root user with a read-only file system, so it must listen on a port above 1023 and not write to disk.</p>
+</fieldset>
+<div class="actions"><button class="btn" type="submit"{% if not can_deploy %} disabled{% endif %}>Deploy</button><a class="ghost" href="/">Cancel</a><span class="muted" style="font-size:14px">Takes about 4 minutes.</span></div>
+</form>
+<section class="sec"><h2>What happens next</h2>
+<ol class="steps panel">
+{% for a, b in [('Validate','settings are checked, owner must have access'),('Code quality','SonarQube scan, quality gate must pass'),('Build','image built in a throw-away pod, tests in the Dockerfile run'),('Image scan','a critical issue with a fix stops the deploy'),('Deploy','hardened rollout, old version stays until the new one is ready'),('Smoke test','the health path must answer'),('Rollback','automatic, only if this deploy fails')] %}
+<li><span class="num">{{ loop.index }}</span><span class="grow"><strong style="font-weight:500">{{ a }}</strong><br><span class="muted" style="font-size:14px">{{ b }}</span></span></li>{% endfor %}
+</ol></section>
+</div>
+{% endblock %}

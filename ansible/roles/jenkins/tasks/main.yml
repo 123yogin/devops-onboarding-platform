@@ -59,7 +59,7 @@
     password: "{{ jenkins_pw.content | b64decode }}"
     force_basic_auth: true
     status_code: [200, 404]
-  loop: [platform-smoke, k8s-smoke, onboard-seed]
+  loop: [platform-smoke, k8s-smoke, onboard-seed, portal-app]
   register: jenkins_jobs
   no_log: true
 

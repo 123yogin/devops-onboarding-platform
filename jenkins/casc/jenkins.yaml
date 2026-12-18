@@ -100,3 +100,33 @@ jobs:
           }
         }
       }
+  - script: |
+      pipelineJob('portal-app') {
+        description('Started by the deploy portal: deploys, rolls back or removes an app from any public Git repo. Created by JCasC.')
+        properties { disableConcurrentBuilds() }
+        parameters {
+          choiceParam('ACTION', ['deploy', 'rollback', 'remove'], 'What to do')
+          stringParam('APP', '', 'App name')
+          stringParam('REPO', '', 'Public https Git URL')
+          stringParam('BRANCH', 'main', 'Branch')
+          stringParam('SUBDIR', '.', 'Folder with the Dockerfile')
+          stringParam('PORT', '8080', 'Port the app listens on')
+          stringParam('HEALTH', '/healthz', 'Health check path')
+          stringParam('REPLICAS', '1', 'Copies, 1 to 3')
+          stringParam('OWNER', '', 'Login from access/users.yaml')
+          stringParam('TEAM', 'portal', 'Team')
+          stringParam('REVISION', '', 'Rollback only: revision number')
+        }
+        definition {
+          cpsScm {
+            scm {
+              git {
+                remote { url('https://github.com/123yogin/devops-onboarding-platform.git') }
+                branch('*/main')
+              }
+            }
+            scriptPath('onboard/portal.Jenkinsfile')
+            lightweight(false)
+          }
+        }
+      }

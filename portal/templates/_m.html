@@ -1,0 +1,15 @@
+{% macro chip(kind, text) %}<span class="chip {{ kind }}">{{ text }}</span>{% endmacro %}
+{% macro builds_table(builds, show_app=True) %}
+<div class="box panel"><table>
+<thead><tr><th scope="col" class="w14">Build</th>{% if show_app %}<th scope="col" class="w18">App</th>{% endif %}<th scope="col" class="w26">Result</th><th scope="col" class="w16">Started by</th><th scope="col" class="w16">When</th><th scope="col" class="w10">Took</th></tr></thead>
+<tbody>
+{% for b in builds %}<tr>
+<th scope="row"><a href="/deployments/{{ b.job }}/{{ b.n }}">{{ 'P' if b.via == 'portal' else '' }}{{ b.n }}</a></th>
+{% if show_app %}<td>{{ b.app }}</td>{% endif %}
+<td>{{ chip(b.kind, b.label) }}</td>
+<td>{{ b.by or 'git push' }}</td>
+<td>{{ b.ts | ago }}</td>
+<td>{{ 'running' if b.building else b.secs | dur }}</td>
+</tr>{% else %}<tr><th scope="row">None yet</th>{% if show_app %}<td></td>{% endif %}<td></td><td></td><td></td><td></td></tr>{% endfor %}
+</tbody></table></div>
+{% endmacro %}

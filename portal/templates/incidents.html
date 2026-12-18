@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% from "_m.html" import chip %}
+{% block main %}
+<header class="head"><div><h1>Incidents</h1><p class="sub">Real problems hit while building the platform, each with a root-cause write-up and a fix.</p></div></header>
+<section class="sec"><h2>Root-cause analyses</h2>
+<div class="box panel"><table><thead><tr><th scope="col" class="w14">Report</th><th scope="col" class="w40">What broke</th><th scope="col" class="w20">Severity</th><th scope="col">Area</th></tr></thead>
+<tbody>{% for r in rows %}<tr><th scope="row"><a href="https://github.com/123yogin/devops-onboarding-platform/blob/main/rca/{{ r.file }}" rel="noopener">RCA-{{ r.id }}</a></th><td>{{ r.title }}</td><td>{{ chip('bad' if 'SEV-2' in r.sev or 'SEV-1' in r.sev else 'neu', r.sev) }}</td><td>{{ r.area }}</td></tr>{% endfor %}</tbody></table></div></section>
+<div class="row">
+<section class="sec"><h2>What each report holds</h2><ul class="kv panel">
+{% for k, v in [('Impact','who and what was affected'),('Detection','how it was found'),('Timeline','from change to recovery'),('Root cause','with 5 whys'),('Fix','the commit that solved it'),('Prevention','actions, done or open')] %}<li><span class="k">{{ k }}</span><span class="v">{{ v }}</span></li>{% endfor %}</ul></section>
+<section class="sec"><h2>Severity scale</h2><ul class="kv panel">
+{% for k, v in [('SEV-1','user-facing outage'),('SEV-2','a platform service down'),('SEV-3','one feature or app broken'),('SEV-4','no outage, a guarantee broken')] %}<li><span class="k">{{ k }}</span><span class="v">{{ v }}</span></li>{% endfor %}</ul></section>
+</div>
+{% endblock %}

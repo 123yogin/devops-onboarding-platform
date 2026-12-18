@@ -4,9 +4,9 @@ Usage: render.py apps/<name>/app.yaml --image REGISTRY/apps/<name>:<tag>  > rend
 import sys, yaml
 
 
-def render(a, image):
+def render(a, image, managed_by="devops-platform", source=None):
     name, port = a["name"], a["port"]
-    labels = {"app": name, "team": a["team"], "app.kubernetes.io/managed-by": "devops-platform"}
+    labels = {"app": name, "team": a["team"], "app.kubernetes.io/managed-by": managed_by}
     res = a.get("resources") or {}
     cpu, mem = str(res.get("cpu", "50m")), str(res.get("memory", "64Mi"))
     env = [{"name": "PORT", "value": str(port)}] + [{"name": k, "value": str(v)} for k, v in (a.get("env") or {}).items()]
@@ -14,7 +14,8 @@ def render(a, image):
     pod_annotations = {"devops-platform/owner": a["owner"]}
     deployment = {
         "apiVersion": "apps/v1", "kind": "Deployment",
-        "metadata": {"name": name, "namespace": "dp-apps", "labels": labels},
+        "metadata": {"name": name, "namespace": "dp-apps", "labels": labels,
+                     "annotations": {"devops-platform/owner": a["owner"], **(source or {})}},
         "spec": {
             "replicas": a["replicas"], "revisionHistoryLimit": 5,
             "selector": {"matchLabels": {"app": name}},
@@ -55,9 +56,14 @@ def render(a, image):
 
 def main(argv):
     path, image = argv[0], argv[argv.index("--image") + 1]
+    managed_by = argv[argv.index("--managed-by") + 1] if "--managed-by" in argv else "devops-platform"
+    source = None
+    if "--source" in argv:  # repo|branch|dir, shown by the portal
+        repo, branch, folder = argv[argv.index("--source") + 1].split("|")
+        source = {"devops-platform/repo": repo, "devops-platform/branch": branch, "devops-platform/dir": folder}
     with open(path) as f:
         a = yaml.safe_load(f)
-    print(yaml.safe_dump_all(render(a, image), sort_keys=False), end="")
+    print(yaml.safe_dump_all(render(a, image, managed_by, source), sort_keys=False), end="")
 
 
 if __name__ == "__main__":

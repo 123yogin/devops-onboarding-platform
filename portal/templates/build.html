@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% from "_m.html" import chip %}
+{% block head %}{% if b.info.building %}<meta http-equiv="refresh" content="6">{% endif %}{% endblock %}
+{% block main %}
+<header class="head"><div><h1>{{ appname }}, build {{ n }}</h1>
+<p class="sub">{{ (b.params.ACTION or 'deploy') | capitalize }} started {{ (b.info.timestamp // 1000) | ago }}{% if b.params.OWNER %} by {{ b.params.OWNER }}{% else %} by a push to Git{% endif %}.{% if b.params.REPO %} Source: <span class="mono">{{ b.params.REPO | replace('https://', '') }}</span>, {{ b.params.BRANCH }}, {{ b.params.SUBDIR }}.{% endif %}</p></div>
+<div class="actions">{% if exists %}<a class="ghost" href="/apps/{{ appname }}">Open app page</a>{% endif %}</div></header>
+<div class="banner {{ out[0] }}" role="status"><strong>{{ out[1] }}</strong>
+<span>{% if b.info.building %}This page refreshes by itself every few seconds.{% elif b.facts.note %}{{ b.facts.note }}{% elif out[0] == 'ok' %}Finished in {{ (b.info.duration // 1000) | dur }}.{% else %}See the log below for the reason.{% endif %}</span></div>
+<div class="row">
+<section class="sec"><h2>Pipeline</h2>
+<ol class="steps panel">{% for s in b.stages %}<li><span class="num">{{ loop.index }}</span><span class="grow"><strong style="font-weight:500">{{ s.name }}</strong><br><span class="muted" style="font-size:14px">{{ s.secs | dur }}</span></span>
+{% if s.status == 'SUCCESS' %}{{ chip('ok', 'Passed') }}{% elif s.status == 'IN_PROGRESS' %}{{ chip('run', 'Running') }}{% elif s.status == 'NOT_EXECUTED' %}{{ chip('neu', 'Skipped') }}{% elif s.status == 'ABORTED' %}{{ chip('neu', 'Aborted') }}{% else %}{{ chip('bad', 'Failed') }}{% endif %}</li>
+{% else %}<li><span class="grow muted">Waiting for a build pod to start.</span></li>{% endfor %}</ol>
+{% if b.facts.gate or b.facts.high is defined %}<ul class="kv panel">
+{% if b.facts.gate %}<li><span class="k">Code quality gate</span><span class="v">{{ chip('ok', 'Passed') if b.facts.gate == 'PASSED' else chip('bad', b.facts.gate | capitalize) }}</span></li>{% endif %}
+{% if b.facts.high is defined %}<li><span class="k">Image scan</span><span class="v">{{ b.facts.critical }} critical, {{ b.facts.high }} high</span></li>{% endif %}
+</ul>{% endif %}</section>
+<section class="sec wide"><h2>Log</h2><pre class="log" tabindex="0" aria-label="Build log">{{ b.log }}</pre><p class="hint">Last 160 lines. The full log is kept in Jenkins, job {{ job }}, build {{ n }}.</p></section>
+</div>
+{% endblock %}

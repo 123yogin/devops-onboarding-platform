@@ -27,6 +27,13 @@ rules:
   - apiGroups: [""]
     resources: [pods/log, events]
     verbs: [get, list, watch]
+  # the portal shows quota usage and opens an app through the API server proxy (read only)
+  - apiGroups: [""]
+    resources: [resourcequotas]
+    verbs: [get, list]
+  - apiGroups: [""]
+    resources: [services/proxy]
+    verbs: [get]
   - apiGroups: ["monitoring.coreos.com"]
     resources: [servicemonitors]
     verbs: [get, list, watch, create, update, patch, delete]

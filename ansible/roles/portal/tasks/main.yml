@@ -1,0 +1,40 @@
+# Deploy portal: a small web UI over Jenkins and Kubernetes, VM-local on 127.0.0.1:8090.
+- name: Session key for the portal (generated once, never printed, never in git)
+  ansible.builtin.shell: |
+    umask 077
+    openssl rand -base64 48 | tr -d '\n' > {{ platform_root }}/data/secrets/portal_session_key
+  args:
+    creates: "{{ platform_root }}/data/secrets/portal_session_key"
+  no_log: true
+
+- name: Copy of the portal's Jenkins password that the container user can read
+  ansible.builtin.copy:
+    src: "{{ platform_root }}/data/secrets/users/portal.password"
+    dest: "{{ platform_root }}/data/secrets/portal_jenkins_password"
+    remote_src: true
+    owner: "1000"
+    group: "1000"
+    mode: "0400"
+  no_log: true
+
+- name: Session key readable only by the container user
+  ansible.builtin.file:
+    path: "{{ platform_root }}/data/secrets/portal_session_key"
+    owner: "1000"
+    group: "1000"
+    mode: "0400"
+
+- name: Build (only if missing) and start the portal
+  community.docker.docker_compose_v2:
+    project_src: "{{ platform_root }}/repo/portal"
+    build: policy
+    state: present
+
+- name: Wait until the portal answers
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:8090/healthz"
+    status_code: 200
+  register: portal_up
+  until: portal_up.status == 200
+  retries: 20
+  delay: 3

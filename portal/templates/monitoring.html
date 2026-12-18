@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% from "_m.html" import chip %}
+{% block main %}
+<header class="head"><div><h1>Monitoring</h1><p class="sub">Live state of the platform and the apps namespace.</p></div></header>
+<div class="row">
+<section class="sec"><h2>Platform services</h2><ul class="kv panel">{% for name, up in platform %}<li><span>{{ name }}</span>{{ chip('ok', 'Up') if up else chip('bad', 'Down') }}</li>{% endfor %}</ul></section>
+<section class="sec"><h2>Apps</h2><ul class="kv panel">{% for a in apps %}<li><span><a href="/apps/{{ a.name }}">{{ a.name }}</a></span>{{ chip('ok', a.ready ~ ' of ' ~ a.want ~ ' ready') if a.healthy else chip('bad', a.ready ~ ' of ' ~ a.want ~ ' ready') }}</li>{% else %}<li><span class="muted">No apps</span></li>{% endfor %}</ul></section>
+</div>
+<section class="sec"><h2>Namespace quota, dp-apps</h2>
+<div class="panel quota">{% for q in quota %}<div><div class="top"><span>{{ q.label }}</span><span class="muted">{{ q.used }} of {{ q.hard }}</span></div>
+<div class="bar" role="img" aria-label="{{ q.label }}: {{ q.used }} of {{ q.hard }}"><div style="width: {{ q.pct }}%"></div></div></div>{% endfor %}</div>
+<p class="hint">A build pod takes up to 3.5 CPU cores of the limit while it runs.</p></section>
+<section class="sec"><h2>Alert rules in Prometheus</h2>
+<div class="box panel"><table><thead><tr><th scope="col" class="w30">Alert</th><th scope="col" class="w14">Severity</th><th scope="col">Fires when</th></tr></thead>
+<tbody>{% for r in rules %}<tr><th scope="row">{{ r.name }}</th><td>{{ r.severity }}</td><td>{{ r.summary }}</td></tr>{% endfor %}</tbody></table></div>
+<p class="hint">Charts over time and firing alerts are in Grafana, dashboard "DevOps onboarding platform".</p></section>
+{% endblock %}

@@ -10,3 +10,4 @@
     - { role: access, tags: [access] }
     - jenkins
     - monitoring
+    - { role: portal, tags: [portal] }

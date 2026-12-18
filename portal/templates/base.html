@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Deploy portal{% endblock %}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+{% block head %}{% endblock %}
+</head>
+<body>
+{% macro mark(color) %}<svg aria-hidden="true" width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="{{ color }}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18 L13 4 L22 18"></path><path d="M8.5 18 L13 11 L17.5 18"></path><path d="M3 22 H23"></path></svg>{% endmacro %}
+{% block shell %}
+<div class="shell">
+<nav class="nav" aria-label="Main">
+<a class="brand" href="/">{{ mark('#16181D') }}Deploy portal</a>
+{% for href, label in [('/', 'Apps'), ('/deploy', 'Deploy an app'), ('/deployments', 'Deployments'), ('/security', 'Security'), ('/monitoring', 'Monitoring'), ('/access', 'Access'), ('/incidents', 'Incidents')] %}
+<a class="item" href="{{ href }}"{% if page == label %} aria-current="page"{% endif %}>{{ label }}</a>
+{% endfor %}
+<div class="who">
+{% if me %}Signed in as {{ me.login }}<br>Role: {{ me.role }}
+<form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="linkbtn" type="submit">Sign out</button></form>
+{% else %}You are viewing as a guest.<br><a href="/login" class="linkbtn" style="display:inline-flex;align-items:center">Sign in to deploy</a>{% endif %}
+</div>
+</nav>
+<main><div class="col">{% block main %}{% endblock %}</div></main>
+</div>
+{% endblock %}
+</body>
+</html>

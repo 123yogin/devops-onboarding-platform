@@ -1,0 +1,24 @@
+{% extends "base.html" %}{% from "_m.html" import chip, builds_table %}
+{% block main %}
+<header class="head"><div><h1>Apps</h1><p class="sub">Every app here was built, scanned and deployed by the same pipeline.</p></div>
+<a class="btn" href="/deploy">Deploy an app</a></header>
+<section class="panel figs" aria-label="Summary">
+<div><div class="fig">{{ apps | length }} app{{ '' if apps | length == 1 else 's' }} live</div><div class="cap">{{ apps | selectattr('healthy') | list | length }} healthy</div></div>
+<div><div class="fig">{{ total }} builds</div><div class="cap">{{ blocked }} stopped before or during deploy</div></div>
+{% if pods %}<div><div class="fig">{{ pods.used }} of {{ pods.hard }} pods</div><div class="cap">used in the dp-apps namespace</div></div>{% endif %}
+</section>
+<section class="sec"><h2>Your apps</h2>
+<div class="box panel"><table>
+<thead><tr><th scope="col" class="w22">App</th><th scope="col" class="w16">Owner</th><th scope="col" class="w22">Live version</th><th scope="col" class="w14">Status</th><th scope="col" class="w14">Deployed by</th><th scope="col">Open</th></tr></thead>
+<tbody>{% for a in apps %}<tr>
+<th scope="row"><a href="/apps/{{ a.name }}">{{ a.name }}</a></th><td>{{ a.owner }}</td><td><span class="mono">{{ a.version }}</span></td>
+<td>{{ chip('ok', 'Healthy') if a.healthy else chip('bad', 'Not ready') }}</td><td>{{ a.via }}</td>
+<td><a href="/open/{{ a.name }}/" rel="noopener">Open app</a></td>
+</tr>{% else %}<tr><th scope="row">No apps yet</th><td></td><td></td><td></td><td></td><td></td></tr>{% endfor %}</tbody>
+</table></div></section>
+<div class="row">
+<section class="sec wide"><h2>Recent deployments</h2>{{ builds_table(builds) }}</section>
+<section class="sec"><h2>Platform</h2>
+<ul class="kv panel">{% for name, up in platform %}<li><span>{{ name }}</span>{{ chip('ok', 'Up') if up else chip('bad', 'Down') }}</li>{% endfor %}</ul></section>
+</div>
+{% endblock %}

@@ -1,0 +1,39 @@
+# Deploy portal: VM-local only (127.0.0.1:8090). Public access, if any, goes through a tunnel, never an open port.
+name: devops-platform-portal
+services:
+  portal:
+    build: .
+    image: devops-platform/portal:1
+    container_name: dp-portal
+    restart: unless-stopped
+    cgroup_parent: devops-platform.slice
+    mem_limit: 256m
+    cpus: 0.5
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      K8S_API_URL: ${K8S_API_URL:-https://10.200.0.185:6443}
+      COOKIE_SECURE: ${COOKIE_SECURE:-1}
+    ports:
+      - "127.0.0.1:8090:8000"
+    volumes:
+      - ${PLATFORM_ROOT:-/opt/devops-platform}/repo:/repo:ro
+    secrets:
+      - portal_session_key
+      - portal_jenkins_password
+      - kubeconfig_jenkins
+    networks: [devops-net]
+    labels:
+      project: devops-onboarding-platform
+secrets:
+  portal_session_key:
+    file: ${PLATFORM_ROOT:-/opt/devops-platform}/data/secrets/portal_session_key
+  portal_jenkins_password:
+    file: ${PLATFORM_ROOT:-/opt/devops-platform}/data/secrets/portal_jenkins_password
+  kubeconfig_jenkins:
+    file: ${PLATFORM_ROOT:-/opt/devops-platform}/data/secrets/kubeconfig-jenkins
+networks:
+  devops-net:
+    external: true

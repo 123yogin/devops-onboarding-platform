@@ -1,0 +1,39 @@
+{% extends "base.html" %}{% from "_m.html" import chip, builds_table %}
+{% block main %}
+<header class="head"><div><h1>{{ a.name }}</h1><p class="sub">Owned by {{ a.owner }}, team {{ a.team }}. Deployed by {{ a.via }}.</p></div>
+<div class="actions"><a class="ghost" href="/open/{{ a.name }}/" rel="noopener">Open app</a>{% if a.via == 'portal' %}<a class="btn" href="/deploy?from={{ a.name }}">Deploy again</a>{% endif %}</div></header>
+<div class="row">
+<section class="sec"><h2>Now</h2><ul class="kv panel">
+<li><span class="k">Status</span><span class="v">{{ chip('ok', 'Healthy') if a.healthy else chip('bad', 'Not ready') }}</span></li>
+<li><span class="k">Live version</span><span class="v mono">{{ a.version }}</span></li>
+<li><span class="k">Copies</span><span class="v">{{ a.ready }} of {{ a.want }} ready</span></li>
+<li><span class="k">Port and health check</span><span class="v mono">{{ a.port }} {{ a.health }}</span></li>
+{% if a.repo %}<li><span class="k">Source</span><span class="v"><a href="{{ a.repo }}" rel="noopener">{{ a.repo | replace('https://', '') }}</a><br><span class="mono">{{ a.branch }} · {{ a.dir }}</span></span></li>{% endif %}
+</ul></section>
+<section class="sec"><h2>Hardening applied</h2><ul class="kv panel">
+<li><span class="k">Runs as</span><span class="v">user {{ a.sec.runAsUser }}{{ ', not root' if a.sec.runAsNonRoot }}</span></li>
+<li><span class="k">File system</span><span class="v">{{ 'read-only' if a.csec.readOnlyRootFilesystem else 'writable' }}</span></li>
+<li><span class="k">Linux capabilities</span><span class="v">{{ 'all dropped' if a.csec.capabilities and 'ALL' in a.csec.capabilities.drop else 'default' }}</span></li>
+<li><span class="k">Privilege escalation</span><span class="v">{{ 'blocked' if a.csec.allowPrivilegeEscalation == false else 'allowed' }}</span></li>
+<li><span class="k">Limits</span><span class="v">{{ a.limits.cpu }} CPU, {{ a.limits.memory }} memory</span></li>
+</ul></section>
+</div>
+<section class="sec"><h2>Versions</h2>
+<div class="box panel"><table>
+<thead><tr><th scope="col" class="w14">Revision</th><th scope="col" class="w24">Version</th><th scope="col" class="w16">State</th><th scope="col" class="w26">Change</th><th scope="col" class="w20">Action</th></tr></thead>
+<tbody>{% for v in versions %}<tr>
+<th scope="row">{{ v.revision }}</th><td><span class="mono">{{ v.version }}</span></td>
+<td>{{ chip('ok', 'Live') if v.live else chip('neu', 'Kept') }}</td><td>{{ v.cause or '-' }}</td>
+<td>{% if v.live %}<span class="muted" style="font-size:14px">Current</span>{% elif a.via == 'portal' and can_deploy %}
+<form method="post" action="/apps/{{ a.name }}/rollback"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="revision" value="{{ v.revision }}"><button class="ghost small" type="submit">Roll back to this</button></form>
+{% elif a.via != 'portal' %}<span class="muted" style="font-size:14px">By git revert</span>{% else %}<span class="muted" style="font-size:14px">Sign in</span>{% endif %}</td>
+</tr>{% endfor %}</tbody></table></div>
+<p class="hint">Kubernetes keeps the last 5 versions for rollback. Every image stays in the Nexus registry.</p></section>
+<section class="sec"><h2>Builds of this app</h2>{{ builds_table(builds, show_app=False) }}</section>
+{% if a.via == 'portal' and can_deploy %}
+<section class="zone"><div><h2>Remove this app</h2><p class="hint" style="font-size:15px">Deletes its Deployment and Service. Images and scan history are kept.</p></div>
+<form method="post" action="/apps/{{ a.name }}/remove" class="actions"><input type="hidden" name="csrf" value="{{ csrf }}">
+<div><label for="confirm">Type the app name to confirm</label><input class="m" id="confirm" name="confirm" type="text" autocomplete="off" required></div>
+<button class="ghost danger" type="submit">Remove {{ a.name }}</button></form></section>
+{% elif a.via != 'portal' %}<p class="muted">This app is managed by pull request: its settings live in <span class="mono">apps/{{ a.name }}/app.yaml</span> and change through Git.</p>{% endif %}
+{% endblock %}

@@ -4,7 +4,7 @@ Usage: validate.py [users.yaml] [--base old-users.yaml]   (--base prints what th
 import re, sys, yaml
 
 ROLES = {"viewer", "developer", "admin"}
-RESERVED = {"admin", "jenkins", "prometheus", "anonymous", "system", "root", "sonar", "nexus"}
+RESERVED = {"admin", "jenkins", "prometheus", "anonymous", "system", "root", "sonar", "nexus", "portal"}
 LOGIN_RE = re.compile(r"^[a-z][a-z0-9-]{2,31}$")
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[a-z]{2,}$", re.I)
 FIELDS = {"login", "name", "email", "role", "reason"}
