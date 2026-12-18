@@ -3,7 +3,7 @@ name: devops-platform-jenkins
 services:
   jenkins:
     build: .
-    image: devops-platform/jenkins:local
+    image: devops-platform/jenkins:2   # bump the tag when the Dockerfile changes
     container_name: dp-jenkins
     restart: unless-stopped
     cgroup_parent: devops-platform.slice
@@ -17,10 +17,12 @@ services:
     volumes:
       - ${PLATFORM_ROOT:-/opt/devops-platform}/data/jenkins_home:/var/jenkins_home
       - ./casc:/casc:ro
+      - ./pipelines:/pipelines:ro
     secrets:
       - jenkins_admin_password
       - sonar_token
       - nexus_jenkins_password
+      - kubeconfig_jenkins
     networks: [devops-net]
     labels:
       project: devops-onboarding-platform
@@ -31,6 +33,8 @@ secrets:
     file: ${PLATFORM_ROOT:-/opt/devops-platform}/data/secrets/sonar_token
   nexus_jenkins_password:
     file: ${PLATFORM_ROOT:-/opt/devops-platform}/data/secrets/nexus_jenkins_password
+  kubeconfig_jenkins:
+    file: ${PLATFORM_ROOT:-/opt/devops-platform}/data/secrets/kubeconfig-jenkins
 networks:
   devops-net:
     external: true

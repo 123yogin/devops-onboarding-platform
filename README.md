@@ -33,4 +33,13 @@ Work in progress (week 1).
   - checked: token valid from inside Jenkins, docker login + push to 127.0.0.1:8082 works, whole project uses ~3.4 GB of its 7 GB cap
   - UIs: tunnel 9000 (SonarQube) and 8081 (Nexus) the same way as Jenkins
 
+- Day 5: Kubernetes (role k8s). Second run shows changed=0.
+  - uses the k3s cluster already on this VM (shared with argocd, monitoring, showcase); nothing outside dp-apps is touched
+  - namespace dp-apps: quota (2 CPU, 2 GiB, 20 pods, no NodePort/LoadBalancer), default container limits,
+    deny-by-default ingress (same namespace + monitoring allowed)
+  - ServiceAccount jenkins-deployer: deploy rights in dp-apps only (checked: denied in argocd/default/monitoring, nodes, namespaces)
+  - kubeconfig + Nexus image pull secret generated on the VM, never in git
+  - firewall: one rule lets devops-net (Docker) reach the API on 6443 only (live + /etc/iptables/rules.v4), owner-approved
+  - Jenkins image v2 has kubectl; credential kubeconfig-dp-apps; job k8s-smoke deploys an image from Nexus, waits for rollout, removes it
+
 Run: cd ansible && ansible-playbook site.yml

@@ -1,5 +1,28 @@
 # Uses the k3s cluster that already runs on this VM (shared with other projects).
 # Only creates things inside namespace dp-apps; never touches other namespaces or k3s itself.
+# The VM firewall rejects traffic from Docker containers to the host. Jenkins (container on devops-net)
+# needs the Kubernetes API, so allow exactly that: devops-net subnet -> tcp 6443. Nothing else is opened.
+- name: Find the devops-net subnet
+  ansible.builtin.command: docker network inspect {{ platform_network }} -f '{{ "{{" }}(index .IPAM.Config 0).Subnet{{ "}}" }}'
+  register: k8s_net
+  changed_when: false
+
+- name: Firewall - allow devops-net to the Kubernetes API (live)
+  ansible.builtin.shell: |
+    rule="-s {{ k8s_net.stdout }} -p tcp -m tcp --dport 6443 -m comment --comment devops-platform-jenkins-to-k8s-api -j ACCEPT"
+    iptables -C INPUT $rule 2>/dev/null && exit 0
+    pos=$(iptables -L INPUT --line-numbers -n | awk '$2=="REJECT"{print $1; exit}')
+    iptables -I INPUT ${pos:-1} $rule && echo added
+  register: k8s_fw
+  changed_when: "'added' in k8s_fw.stdout"
+
+- name: Firewall - same rule after reboot (/etc/iptables/rules.v4)
+  ansible.builtin.lineinfile:
+    path: /etc/iptables/rules.v4
+    line: '-A INPUT -s {{ k8s_net.stdout }} -p tcp -m tcp --dport 6443 -m comment --comment "devops-platform-jenkins-to-k8s-api" -j ACCEPT'
+    insertbefore: '^-A INPUT -j REJECT'
+    firstmatch: true
+
 - name: Apply namespace, quota, limits, network policy and RBAC
   ansible.builtin.command: kubectl apply -f {{ platform_root }}/repo/k8s/base/
   environment: { KUBECONFIG: /etc/rancher/k3s/k3s.yaml }
@@ -76,3 +99,10 @@
   register: k8s_deny
   changed_when: false
   failed_when: k8s_deny.stdout != 'no'
+
+- name: Check - Jenkins container reaches the Kubernetes API
+  ansible.builtin.command: docker exec dp-jenkins curl -sk -m 5 -o /dev/null -w '%{http_code}' https://{{ k8s_api_host }}:6443/version
+  register: k8s_reach
+  changed_when: false
+  failed_when: k8s_reach.stdout not in ['200', '401', '403']
+  when: k8s_check_from_jenkins | default(true) | bool

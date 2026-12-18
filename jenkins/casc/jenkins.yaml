@@ -28,6 +28,12 @@ credentials:
               description: Nexus user 'jenkins' (role ci-deployer, no admin)
               username: jenkins
               password: ${nexus_jenkins_password}
+          - file:
+              scope: GLOBAL
+              id: kubeconfig-dp-apps
+              description: Kubernetes access, namespace dp-apps only (ServiceAccount jenkins-deployer)
+              fileName: kubeconfig
+              secretBytes: ${readFileBase64:/run/secrets/kubeconfig_jenkins}
 unclassified:
   location:
     url: http://localhost:8080/
@@ -53,6 +59,16 @@ jobs:
                 }
               }
             """.stripIndent())
+          }
+        }
+      }
+  - script: |
+      pipelineJob('k8s-smoke') {
+        description('Deploys a test app from the private registry into dp-apps, checks it, removes it. Created by JCasC.')
+        definition {
+          cps {
+            sandbox(true)
+            script(new File('/pipelines/k8s-smoke.Jenkinsfile').text)
           }
         }
       }
