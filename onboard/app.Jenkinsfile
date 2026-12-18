@@ -37,7 +37,8 @@ spec:
       command: [sleep]
       args: [infinity]
       env: [{ name: TRIVY_CACHE_DIR, value: /tmp/trivy }]
-      resources: { requests: { cpu: 100m, memory: 128Mi }, limits: { cpu: "1", memory: 1Gi } }
+      # whole pod stays under the dp-apps quota (4 CPU / 4Gi limits) next to a running app and its surge pod
+      resources: { requests: { cpu: 100m, memory: 128Mi }, limits: { cpu: 500m, memory: 1Gi } }
       volumeMounts: [{ name: push-config, mountPath: /root/.docker }]
     - name: kubectl
       image: alpine/k8s:1.37.3
