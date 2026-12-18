@@ -6,4 +6,5 @@
     - docker
     - sonarqube
     - nexus
+    - k8s
     - jenkins

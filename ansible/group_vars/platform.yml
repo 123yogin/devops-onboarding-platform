@@ -13,3 +13,6 @@ jenkins_port: 8080
 sonar_port: 9000
 nexus_port: 8081
 nexus_docker_port: 8082
+
+# Kubernetes: the k3s cluster already on this VM (shared), apps go to namespace dp-apps
+k8s_api_host: "{{ ansible_default_ipv4.address }}"

@@ -1,0 +1,78 @@
+# Uses the k3s cluster that already runs on this VM (shared with other projects).
+# Only creates things inside namespace dp-apps; never touches other namespaces or k3s itself.
+- name: Apply namespace, quota, limits, network policy and RBAC
+  ansible.builtin.command: kubectl apply -f {{ platform_root }}/repo/k8s/base/
+  environment: { KUBECONFIG: /etc/rancher/k3s/k3s.yaml }
+  register: k8s_apply
+  changed_when: k8s_apply.stdout_lines | reject('search', ' unchanged$') | list | length > 0
+
+- name: Wait for the deployer token to be filled in
+  ansible.builtin.command: kubectl -n dp-apps get secret jenkins-deployer-token -o jsonpath={.data.token}
+  environment: { KUBECONFIG: /etc/rancher/k3s/k3s.yaml }
+  register: k8s_token
+  until: k8s_token.stdout | length > 0
+  retries: 10
+  delay: 3
+  changed_when: false
+  no_log: true
+
+- name: Write the Jenkins kubeconfig (namespace dp-apps only; never in git)
+  ansible.builtin.shell: |
+    set -e
+    export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+    out={{ platform_root }}/data/secrets/kubeconfig-jenkins
+    ca=$(kubectl -n dp-apps get secret jenkins-deployer-token -o jsonpath='{.data.ca\.crt}')
+    tok=$(kubectl -n dp-apps get secret jenkins-deployer-token -o jsonpath='{.data.token}' | base64 -d)
+    umask 077
+    cat > $out <<KC
+    apiVersion: v1
+    kind: Config
+    clusters:
+      - name: craft-k3s
+        cluster:
+          server: https://{{ k8s_api_host }}:6443
+          certificate-authority-data: $ca
+    users:
+      - name: jenkins-deployer
+        user:
+          token: $tok
+    contexts:
+      - name: dp-apps
+        context: { cluster: craft-k3s, user: jenkins-deployer, namespace: dp-apps }
+    current-context: dp-apps
+    KC
+    chown 1000:1000 $out && chmod 0400 $out
+  args:
+    creates: "{{ platform_root }}/data/secrets/kubeconfig-jenkins"
+  no_log: true
+
+- name: Read the Nexus jenkins password (for the image pull secret)
+  ansible.builtin.slurp:
+    src: "{{ platform_root }}/data/secrets/nexus_jenkins_password"
+  register: k8s_nexus_pw
+  no_log: true
+
+- name: Image pull secret for the private registry (Nexus on 127.0.0.1:8082)
+  ansible.builtin.shell: |
+    kubectl -n dp-apps create secret docker-registry nexus-pull \
+      --docker-server=127.0.0.1:{{ nexus_docker_port }} --docker-username=jenkins \
+      --docker-password="$NEXUS_PW" --dry-run=client -o yaml | kubectl apply -f -
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+    NEXUS_PW: "{{ k8s_nexus_pw.content | b64decode }}"
+  register: k8s_pull
+  changed_when: "' unchanged' not in k8s_pull.stdout"
+  no_log: true
+
+- name: Check - deployer can create deployments in dp-apps
+  ansible.builtin.command: kubectl auth can-i create deployments -n dp-apps --as=system:serviceaccount:dp-apps:jenkins-deployer
+  environment: { KUBECONFIG: /etc/rancher/k3s/k3s.yaml }
+  changed_when: false
+
+- name: Check - deployer cannot touch other namespaces
+  ansible.builtin.command: kubectl auth can-i {{ item }} --as=system:serviceaccount:dp-apps:jenkins-deployer
+  environment: { KUBECONFIG: /etc/rancher/k3s/k3s.yaml }
+  loop: ["get pods -n argocd", "create deployments -n default", "get secrets -n monitoring", "create namespaces", "get nodes"]
+  register: k8s_deny
+  changed_when: false
+  failed_when: k8s_deny.stdout != 'no'

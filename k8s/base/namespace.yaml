@@ -1,0 +1,38 @@
+# Apps onboarded by this platform live here. The cluster is shared with other projects
+# (argocd, monitoring, showcase), so this namespace is fenced by quota, limits, network policy and RBAC.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: dp-apps
+  labels:
+    project: devops-onboarding-platform
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: dp-apps-quota
+  namespace: dp-apps
+spec:
+  hard:
+    requests.cpu: "1"
+    requests.memory: 1Gi
+    limits.cpu: "2"
+    limits.memory: 2Gi
+    pods: "20"
+    services.nodeports: "0"
+    services.loadbalancers: "0"
+    persistentvolumeclaims: "5"
+    requests.storage: 10Gi
+---
+# Containers that set no requests/limits get these, so the quota above always applies.
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: dp-apps-defaults
+  namespace: dp-apps
+spec:
+  limits:
+    - type: Container
+      default: { cpu: 250m, memory: 256Mi }
+      defaultRequest: { cpu: 50m, memory: 64Mi }
+      max: { cpu: "1", memory: 1Gi }
