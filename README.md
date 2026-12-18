@@ -98,6 +98,20 @@ ssh -N -L 8080:127.0.0.1:8080 -L 9000:127.0.0.1:9000 -L 8081:127.0.0.1:8081 <vm>
 ```
 Admin passwords are in `/opt/devops-platform/data/secrets/` on the VM.
 
+## Deploy portal (self-service UI)
+
+A small web app (`portal/`) over Jenkins and Kubernetes. Public demo: https://deploy-showcase.dailybudget.dpdns.org
+
+- **Guests** can look at everything: apps, builds, logs, scan results, quota, access list, RCAs.
+- **Developers and admins** (from `access/users.yaml`, same password as Jenkins) can deploy any public Git repo
+  with a Dockerfile, roll back to a kept version, or remove an app.
+- A deploy starts the `portal-app` job (`onboard/portal.Jenkinsfile`): the same gates as the pull-request flow
+  (validate, SonarQube gate, build with tests, Trivy scan, hardened deploy, smoke test, automatic rollback).
+- The portal has its own Jenkins login (read + build only) and reuses the namespaced deployer account. It only
+  touches apps it created (`managed-by=devops-portal`).
+- It listens on `127.0.0.1:8090`. The public link is a Cloudflare tunnel: the VM opens no inbound port.
+- Try it with the sample app in `samples/hello-web`.
+
 ## Where it runs
 - Shares one VM with other workloads, so it lives in its own space:
   - code: /opt/devops-platform/repo, data: /opt/devops-platform/data
