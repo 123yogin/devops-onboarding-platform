@@ -12,8 +12,8 @@
     d={{ platform_root }}/data/secrets
     [ -f $d/nexus_admin_password ] || openssl rand -hex 16 | tr -d '\n' > $d/nexus_admin_password
     [ -f $d/nexus_jenkins_password ] || openssl rand -hex 16 | tr -d '\n' > $d/nexus_jenkins_password
-    [ -f $d/nexus_prometheus_password ] || { openssl rand -hex 16 | tr -d '\n' > $d/nexus_prometheus_password; chown ubuntu:ubuntu $d/nexus_prometheus_password; }
-    chown ubuntu:ubuntu $d/nexus_admin_password
+    [ -f $d/nexus_prometheus_password ] || { openssl rand -hex 16 | tr -d '\n' > $d/nexus_prometheus_password; chown {{ platform_user }}:{{ platform_group }} $d/nexus_prometheus_password; }
+    chown {{ platform_user }}:{{ platform_group }} $d/nexus_admin_password
     chown 1000:1000 $d/nexus_jenkins_password && chmod 0400 $d/nexus_jenkins_password
   args:
     creates: "{{ platform_root }}/data/secrets/nexus_prometheus_password"

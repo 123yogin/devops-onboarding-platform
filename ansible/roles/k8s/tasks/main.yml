@@ -118,9 +118,12 @@
   changed_when: false
   failed_when: k8s_deny.stdout != 'no'
 
-- name: Check - Jenkins container reaches the Kubernetes API
-  ansible.builtin.command: docker exec dp-jenkins curl -sk -m 5 -o /dev/null -w '%{http_code}' https://{{ k8s_api_host }}:6443/version
+- name: Check - a container on the project network reaches the Kubernetes API
+  # a throw-away container, so this also works on the first run, before Jenkins exists
+  ansible.builtin.shell: |
+    docker run --rm --network {{ platform_network }} alpine \
+      wget -q -T 5 --no-check-certificate -O /dev/null https://{{ k8s_api_host }}:6443/version 2>&1 || true
   register: k8s_reach
   changed_when: false
-  failed_when: k8s_reach.stdout not in ['200', '401', '403']
-  when: k8s_check_from_jenkins | default(true) | bool
+  # an answer of any kind (200, 401 or 403) proves the path is open; a timeout or refusal does not
+  failed_when: k8s_reach.stdout != "" and "401" not in k8s_reach.stdout and "403" not in k8s_reach.stdout

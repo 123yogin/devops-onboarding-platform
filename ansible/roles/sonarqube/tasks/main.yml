@@ -15,7 +15,7 @@
     # SonarQube wants upper, lower, digit and symbol
     [ -f $d/sonar_admin_password ] || { printf '%sAa1!' "$(openssl rand -hex 12)" > $d/sonar_admin_password; echo new; }
     grep -q '^SONAR_WEB_SYSTEMPASSCODE=' $d/sonar.env || { echo "SONAR_WEB_SYSTEMPASSCODE=$(openssl rand -hex 20)" >> $d/sonar.env; echo new; }
-    chown ubuntu:ubuntu $d/sonar.env $d/sonar_admin_password
+    chown {{ platform_user }}:{{ platform_group }} $d/sonar.env $d/sonar_admin_password
   register: sonar_secrets
   changed_when: "'new' in sonar_secrets.stdout"
   no_log: true

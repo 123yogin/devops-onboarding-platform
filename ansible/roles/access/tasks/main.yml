@@ -24,7 +24,7 @@
       After=network-online.target
       [Service]
       Type=oneshot
-      User=ubuntu
+      User={{ platform_user }}
       ExecStart={{ platform_root }}/repo/ops/sync-main.sh
       TimeoutStartSec=15min
   notify: reload systemd (access)

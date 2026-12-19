@@ -121,6 +121,9 @@ def jenkins_apply(users, hashes, removed):
         os.chown(CASC_OUT + ".tmp", 1000, 1000); os.chmod(CASC_OUT + ".tmp", 0o400)
         os.replace(CASC_OUT + ".tmp", CASC_OUT)
         changed("Jenkins security config rendered")
+    if not os.path.exists(f"{SECRETS}/jenkins_admin_password"):
+        print("Jenkins is not installed yet; it will read the config when it starts")
+        return
     api = Api(JENKINS, "admin", read(f"{SECRETS}/jenkins_admin_password"))
     try:
         _, crumb = api.call("GET", "/crumbIssuer/api/json")

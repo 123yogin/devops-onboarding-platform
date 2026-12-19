@@ -18,3 +18,7 @@ nexus_docker_port: 8082
 
 # Kubernetes: the k3s cluster already on this VM (shared), apps go to namespace dp-apps
 k8s_api_host: "{{ ansible_default_ipv4.address }}"
+
+# The login user who runs the playbook owns the checkout and the non-container secrets.
+platform_user: "{{ lookup(\"env\", \"SUDO_USER\") or lookup(\"env\", \"USER\") }}"
+platform_group: "{{ lookup(\"pipe\", \"id -gn\") }}"

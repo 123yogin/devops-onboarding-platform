@@ -94,7 +94,7 @@ curl -fsSL https://raw.githubusercontent.com/123yogin/devops-onboarding-platform
 ```
 or clone first and run `./install.sh`. It installs what is missing (Ansible, k3s, Helm, Prometheus/Grafana),
 clones this repo to `/opt/devops-platform/repo` and runs the playbook. First run takes about 15 minutes;
-running it again changes nothing.
+running it again changes nothing. Tested end to end on a clean Ubuntu 24.04 amd64 VM (19 Dec 2026).
 
 - Everything listens on `127.0.0.1` only. From a laptop: `ssh -N -L 8090:127.0.0.1:8090 <machine>`, then
   open http://localhost:8090 (the deploy portal).

@@ -41,7 +41,15 @@
   ansible.builtin.file:
     path: "{{ item }}"
     state: directory
-    owner: ubuntu
-    group: ubuntu
+    owner: "{{ platform_user }}"
+    group: "{{ platform_group }}"
     mode: "0750"
   loop: ["{{ platform_root }}", "{{ platform_root }}/data"]
+
+- name: Secrets folder (generated passwords and tokens; never in git)
+  ansible.builtin.file:
+    path: "{{ platform_root }}/data/secrets"
+    state: directory
+    owner: "{{ platform_user }}"
+    group: "{{ platform_group }}"
+    mode: "0700"
